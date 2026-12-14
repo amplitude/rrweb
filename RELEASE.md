@@ -50,7 +50,7 @@ The fix: a write-enabled SSH **deploy key** is registered on the repo and added 
 | Resource                         | Where                                           | Purpose                                                                                                                   |
 | -------------------------------- | ----------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------- |
 | `semantic-release deploy key`    | Repo settings → Deploy keys                     | Write-enabled. Public half. (Name retained from initial setup; covers both Lerna and any future tool that needs to push.) |
-| `DEPLOY_KEY` Actions secret      | Repo settings → Secrets and variables → Actions | Private half. Read by `actions/checkout` via `ssh-key:`.                                                                  |
+| `DEPLOY_KEY` Actions secret      | Repo settings → Environments → `npm-release`    | Private half. Read by `actions/checkout` via `ssh-key:`.                                                                  |
 | `DeployKey` bypass actor         | Master ruleset → Bypass list                    | Lets pushes signed with the key skip the "PR required" rule.                                                              |
 | `amplitude-sdk-bot` git identity | `release.yml` env vars on the Release job       | Author of the version-bump commit.                                                                                        |
 
@@ -68,8 +68,8 @@ NEW_KEY_ID=$(gh api repos/amplitude/rrweb/keys -X POST \
   -F read_only=false --jq '.id')
 echo "New deploy key id: $NEW_KEY_ID"
 
-# 3. Replace the DEPLOY_KEY Actions secret.
-gh secret set DEPLOY_KEY --repo amplitude/rrweb < "$KEYDIR/key"
+# 3. Replace the DEPLOY_KEY Actions secret in the npm-release environment.
+gh secret set DEPLOY_KEY --env npm-release --repo amplitude/rrweb < "$KEYDIR/key"
 
 # 4. Securely delete the local private key. GitHub now holds both halves.
 shred -u "$KEYDIR/key" 2>/dev/null || rm -P "$KEYDIR/key"
@@ -102,7 +102,7 @@ If this repo ever loses its release credentials:
 
 The deploy key isn't bypassing the ruleset. Check, in order:
 
-1. `DEPLOY_KEY` secret exists (`gh secret list --repo amplitude/rrweb`).
+1. `DEPLOY_KEY` secret exists in the `npm-release` environment (`gh secret list --env npm-release --repo amplitude/rrweb`).
 2. The checkout step has `ssh-key: ${{ secrets.DEPLOY_KEY }}`.
 3. The master ruleset has a `DeployKey` bypass actor (`gh api repos/amplitude/rrweb/rulesets/<id>` → `bypass_actors`).
 4. The deploy key has write access (`read_only: false` in `gh api repos/amplitude/rrweb/keys`).

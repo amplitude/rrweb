@@ -53,10 +53,50 @@ jobs:
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
+  dry-run:
+    name: Dry Run
+    runs-on: ubuntu-24.04
+    needs: [authorize]
+    if: ${{ github.event.inputs.releaseType == 'dry-run' }}
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout Repo
+        uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
+        with:
+          fetch-depth: 0
+
+      - name: Install pnpm
+        uses: pnpm/action-setup@a7487c7e89a18df4991f7f222e4898a00d66ddda # v4.1.0
+
+      - name: Setup Node.js 24.x
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: 24.x
+          cache: 'pnpm'
+
+      - name: Install Dependencies
+        run: pnpm install --frozen-lockfile
+        env:
+          PUPPETEER_SKIP_DOWNLOAD: true
+          PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD: '1'
+
+      - name: Build packages
+        run: pnpm build:all
+        env:
+          NODE_OPTIONS: '--max-old-space-size=4096'
+
+      - name: Reset working tree
+        run: git checkout HEAD -- .
+
+      - name: Version (dry-run)
+        run: pnpm release:version:dry-run
+
   release:
     name: Release
     runs-on: ubuntu-24.04
     needs: [authorize]
+    if: ${{ github.event.inputs.releaseType != 'dry-run' }}
     environment: npm-release
     permissions:
       id-token: write # Required for OIDC
@@ -107,9 +147,7 @@ jobs:
       - name: Run tests
         # Gate publish on the no-browser test suite. The Puppeteer/Playwright
         # browser tests are excluded here (they're flaky on the release path and
-        # already run in full on every push/PR via ci-cd.yml). Skipped entirely
-        # for dry-run, which is just a version-bump preview.
-        if: ${{ github.event.inputs.releaseType != 'dry-run' }}
+        # already run in full on every push/PR via ci-cd.yml).
         run: pnpm test:no-browser
 
       - name: Reset working tree
@@ -130,10 +168,6 @@ jobs:
         run: pnpm release:version:prerelease
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-
-      - name: Version (dry-run)
-        if: ${{ github.event.inputs.releaseType == 'dry-run' }}
-        run: pnpm release:version:dry-run
 
       # Publish via the npm CLI directly rather than `lerna publish`, because
       # lerna 8.2.4 bundles libnpmpublish 9.x which only supports OIDC for
