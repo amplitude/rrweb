@@ -47,12 +47,12 @@ The fix: a write-enabled SSH **deploy key** is registered on the repo and added 
 
 ### What's in place
 
-| Resource                         | Where                                           | Purpose                                                                                                                   |
-| -------------------------------- | ----------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------- |
-| `semantic-release deploy key`    | Repo settings → Deploy keys                     | Write-enabled. Public half. (Name retained from initial setup; covers both Lerna and any future tool that needs to push.) |
-| `DEPLOY_KEY` Actions secret      | Repo settings → Environments → `npm-release`    | Private half. Read by `actions/checkout` via `ssh-key:`.                                                                  |
-| `DeployKey` bypass actor         | Master ruleset → Bypass list                    | Lets pushes signed with the key skip the "PR required" rule.                                                              |
-| `amplitude-sdk-bot` git identity | `release.yml` env vars on the Release job       | Author of the version-bump commit.                                                                                        |
+| Resource                         | Where                                        | Purpose                                                                                                                   |
+| -------------------------------- | -------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------- |
+| `semantic-release deploy key`    | Repo settings → Deploy keys                  | Write-enabled. Public half. (Name retained from initial setup; covers both Lerna and any future tool that needs to push.) |
+| `DEPLOY_KEY` Actions secret      | Repo settings → Environments → `npm-release` | Private half. Read by `actions/checkout` via `ssh-key:`.                                                                  |
+| `DeployKey` bypass actor         | Master ruleset → Bypass list                 | Lets pushes signed with the key skip the "PR required" rule.                                                              |
+| `amplitude-sdk-bot` git identity | `release.yml` env vars on the Release job    | Author of the version-bump commit.                                                                                        |
 
 ### Rotating the deploy key
 
