@@ -131,6 +131,58 @@ export function stringifyStylesheet(s: CSSStyleSheet): string | null {
   }
 }
 
+// Each quoted string in a grid template represents one row, optionally
+// followed by a track size in the shorthand.
+function gridAreaRowCount(value: string): number {
+  return value.match(/"[^"]*"/g)?.length ?? 0;
+}
+
+function hasGridShorthand(cssText: string): boolean {
+  return cssText.includes('grid-template:') || cssText.includes('grid:');
+}
+
+function preserveGridTemplateAreas(
+  rule: CSSRule & { style?: CSSStyleDeclaration; cssRules?: CSSRuleList },
+  cssText: string,
+): string {
+  // WebKit can truncate `grid-template` or `grid` to the number of tracks
+  // in grid-template-rows. Override only the lost areas, leaving track
+  // sizes and any implicit grid settings in the shorthand intact.
+  const { style, cssRules } = rule;
+  if (style) {
+    const areas = style.getPropertyValue('grid-template-areas');
+    const template =
+      style.getPropertyValue('grid-template') || style.getPropertyValue('grid');
+    if (template && gridAreaRowCount(areas) > gridAreaRowCount(template)) {
+      const priority = style.getPropertyPriority('grid-template-areas')
+        ? ' !important'
+        : '';
+      const declarations = style.cssText;
+      cssText = cssText.replace(
+        declarations,
+        () => `${declarations} grid-template-areas: ${areas}${priority};`,
+      );
+    }
+  }
+
+  // Grouping rules serialize their children into cssText. Match them in
+  // order: distinct grids can have identical text after truncation.
+  if (!cssRules?.length) return cssText;
+  let result = '';
+  let offset = 0;
+  for (let i = 0; i < cssRules.length; i++) {
+    const child = cssRules[i];
+    const text = child.cssText;
+    if (!hasGridShorthand(text)) continue;
+    const index = cssText.indexOf(text, offset);
+    if (index === -1) continue;
+    result +=
+      cssText.slice(offset, index) + preserveGridTemplateAreas(child, text);
+    offset = index + text.length;
+  }
+  return result + cssText.slice(offset);
+}
+
 export function stringifyRule(rule: CSSRule, sheetHref: string | null): string {
   if (isCSSImportRule(rule)) {
     let importStringified;
@@ -151,6 +203,9 @@ export function stringifyRule(rule: CSSRule, sheetHref: string | null): string {
     return importStringified;
   } else {
     let ruleStringified = rule.cssText;
+    if (hasGridShorthand(ruleStringified)) {
+      ruleStringified = preserveGridTemplateAreas(rule, ruleStringified);
+    }
     if (isCSSStyleRule(rule) && rule.selectorText.includes(':')) {
       // Safari does not escape selectors with : properly
       // see https://bugs.webkit.org/show_bug.cgi?id=184604
