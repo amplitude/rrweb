@@ -1,11 +1,15 @@
 /**
  * @vitest-environment jsdom
  */
-import { describe, it, beforeEach, expect } from 'vitest';
+import { describe, it, beforeEach, expect, vi } from 'vitest';
 import { mediaSelectorPlugin, pseudoClassPlugin } from '../src/css';
 import postcss, { type AcceptedPlugin } from 'postcss';
 import { JSDOM } from 'jsdom';
-import { splitCssText, stringifyStylesheet } from './../src/utils';
+import {
+  splitCssText,
+  stringifyRule,
+  stringifyStylesheet,
+} from './../src/utils';
 import { applyCssSplits } from './../src/rebuild';
 import * as fs from 'fs';
 import * as path from 'path';
@@ -94,6 +98,75 @@ li[attr="weirder\\"("] a.\\:hover {background-color: red;}`);
 li[attr="has,comma"] a.\\:hover {background: red;}`,
       );
     });
+  });
+});
+
+describe('grid template serialization', () => {
+  // Model WebKit: cssText and the shorthand only include explicitly sized
+  // tracks, but the grid-template-areas getter still has every named row.
+  function exposeAreaRows(rule: CSSStyleRule, areas: string) {
+    const { style } = rule;
+    const { cssText } = style;
+    style.setProperty(
+      'grid-template-areas',
+      areas,
+      style.getPropertyPriority('grid-template') ||
+        style.getPropertyPriority('grid'),
+    );
+    Object.defineProperty(style, 'cssText', { value: cssText });
+  }
+
+  it.each(['grid-template', 'grid'])(
+    'restores rows lost in %s without modifying the live rule',
+    (property) => {
+      const sheet = new CSSStyleSheet();
+      sheet.insertRule(
+        `.page { display: grid; ${property}: "banner" / 1fr !important; background: url(./bg.png); }`,
+        0,
+      );
+      const rule = sheet.cssRules[0] as CSSStyleRule;
+      exposeAreaRows(rule, '"banner" "hero" "title" "story"');
+      const setProperty = vi.spyOn(rule.style, 'setProperty');
+
+      const css = stringifyRule(rule, 'https://example.org/styles/page.css');
+      expect(css).toContain(`${property}: "banner" / 1fr !important;`);
+      expect(css).toContain(
+        'grid-template-areas: "banner" "hero" "title" "story" !important;',
+      );
+      expect(css).toContain('url(https://example.org/styles/bg.png)');
+      expect(setProperty).not.toHaveBeenCalled();
+    },
+  );
+
+  it('repairs nested rules in order even when their truncated text is identical', () => {
+    const sheet = new CSSStyleSheet();
+    const grid = '.page { grid-template: "a b" 2fr / 1fr 1fr; }';
+    sheet.insertRule(
+      `@media screen { @supports (display: grid) { ${grid} ${grid} } }`,
+      0,
+    );
+    const media = sheet.cssRules[0] as CSSMediaRule;
+    const group = media.cssRules[0] as CSSSupportsRule;
+    exposeAreaRows(group.cssRules[0] as CSSStyleRule, '"a b"');
+    exposeAreaRows(group.cssRules[1] as CSSStyleRule, '"a b" "c c"');
+
+    const rebuilt = new CSSStyleSheet();
+    rebuilt.insertRule(stringifyStylesheet(sheet)!, 0);
+    const replayMedia = rebuilt.cssRules[0] as CSSMediaRule;
+    const replayGroup = replayMedia.cssRules[0] as CSSSupportsRule;
+    expect(replayGroup.cssRules[0].cssText).toBe(group.cssRules[0].cssText);
+    expect(replayGroup.cssRules[1].cssText).toContain(
+      'grid-template-areas: "a b" "c c";',
+    );
+  });
+
+  it('leaves complete shorthands with interleaved track sizes unchanged', () => {
+    const sheet = new CSSStyleSheet();
+    sheet.insertRule('.page { grid-template: "a" 1fr "b" auto / 1fr; }', 0);
+    const rule = sheet.cssRules[0] as CSSStyleRule;
+    exposeAreaRows(rule, '"a" "b"');
+
+    expect(stringifyStylesheet(sheet)).toBe(rule.cssText);
   });
 });
 
