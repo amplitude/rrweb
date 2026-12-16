@@ -297,6 +297,13 @@ function diffAfterUpdatingChildren(
         }
         // Props of style elements have to be updated after all children are updated. Otherwise the props can be overwritten by textContent.
         case 'STYLE': {
+          // A replacement's text has now been parsed. Restore its previous
+          // CSSOM before applying any mutations queued during this seek.
+          const saved = replacementStyleRules.get(newTree);
+          if (saved) {
+            replacementStyleRules.delete(newTree);
+            restoreStyleRules(oldElement as StyleElement, saved);
+          }
           const styleSheet = (oldElement as HTMLStyleElement).sheet;
           styleSheet &&
             (newTree as RRStyleElement).rules.forEach((data) =>
@@ -594,6 +601,10 @@ function diffChildren(
  */
 export const nodesBuiltFromDom = new WeakSet<IRRNode>();
 
+// The original and replacement are different DOM nodes, but share the same
+// virtual style node. Never transfer rules to a recorded remove-and-add.
+const replacementStyleRules = new WeakMap<IRRNode, string[]>();
+
 /**
  * Inserts or moves `node` under `parent`, keeping the CSSOM of any <style> elements it carries.
  *
@@ -614,22 +625,27 @@ function insertPreservingCSSOM(
   domMirror: NodeMirror,
   rrnodeMirror: Mirror,
 ) {
-  const saved = node.isConnected
-    ? collectStyleRules(node).filter(([styleElement]) => {
-        const rrNode = rrnodeMirror.getNode(domMirror.getId(styleElement));
-        return rrNode !== null && nodesBuiltFromDom.has(rrNode);
-      })
-    : [];
+  const saved = collectStyleRules(node, domMirror, rrnodeMirror);
   parent.insertBefore(node, referenceNode);
-  for (const [styleElement, rules] of saved)
+  for (const { styleElement, rules } of saved)
     restoreStyleRules(styleElement, rules);
 }
 
 // <style> in HTML and in SVG both expose their CSSOM through `sheet`.
 type StyleElement = HTMLStyleElement | SVGStyleElement;
 
-function collectStyleRules(node: Node): [StyleElement, string[]][] {
-  if (node.nodeType !== node.ELEMENT_NODE) return [];
+function collectStyleRules(
+  node: Node,
+  domMirror: NodeMirror,
+  rrnodeMirror: Mirror,
+  includeFrames = false,
+) {
+  if (!node.isConnected) return [];
+  const root =
+    node.nodeType === node.DOCUMENT_NODE
+      ? (node as Document).documentElement
+      : node;
+  if (!root || root.nodeType !== root.ELEMENT_NODE) return [];
   const styleElements: StyleElement[] = [];
   // Shadow trees are detached together with their host, so walk into them too.
   const collect = (element: Element) => {
@@ -640,18 +656,30 @@ function collectStyleRules(node: Node): [StyleElement, string[]][] {
     if (element.shadowRoot)
       for (const child of Array.from(element.shadowRoot.children))
         collect(child);
+    if (includeFrames && element.localName === 'iframe') {
+      const nested = (element as HTMLIFrameElement).contentDocument
+        ?.documentElement;
+      if (nested) collect(nested);
+    }
     for (const child of Array.from(element.children)) collect(child);
   };
-  collect(node as Element);
-  const saved: [StyleElement, string[]][] = [];
+  collect(root as Element);
+  const saved: {
+    styleElement: StyleElement;
+    virtualStyle: IRRNode;
+    rules: string[];
+  }[] = [];
   for (const styleElement of styleElements) {
+    const virtualStyle = rrnodeMirror.getNode(domMirror.getId(styleElement));
+    if (!virtualStyle || !nodesBuiltFromDom.has(virtualStyle)) continue;
     try {
       const sheet = styleElement.sheet;
       if (sheet)
-        saved.push([
+        saved.push({
           styleElement,
-          Array.from(sheet.cssRules, (rule) => rule.cssText),
-        ]);
+          virtualStyle,
+          rules: Array.from(sheet.cssRules, (rule) => rule.cssText),
+        });
     } catch (e) {
       // cssRules can throw for inaccessible sheets; leave those to the browser.
     }
@@ -733,7 +761,17 @@ export function createOrGetNode(
       break;
   }
 
-  if (previous?.ownerDocument && crossDocument) {
+  if (previous && crossDocument) {
+    for (const { styleElement, virtualStyle, rules } of collectStyleRules(
+      previous,
+      domMirror,
+      rrnodeMirror,
+      true,
+    )) {
+      // Changed text should re-parse normally, as it does on a same-document move.
+      if (styleElement.textContent === virtualStyle.textContent)
+        replacementStyleRules.set(virtualStyle, rules);
+    }
     // A fresh node, unlike an adopted one, belongs to the target realm.
     // Retire nested documents before detaching their iframes clears them.
     domMirror.removeNodeFromMap(previous, true);

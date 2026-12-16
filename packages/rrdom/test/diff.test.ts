@@ -1274,13 +1274,8 @@ describe('diff algorithm for rrdom', () => {
       expect(rules(style)).toEqual(['button {color: black;}']);
     });
 
-    /**
-     * Builds `<body>` from `bodyHtml`, lets `setup` add a CSSOM-only rule to a
-     * <style> inside #moved, then diffs <body> into the order other, moved.
-     * Runs in a real browser: JSDOM does not build sheets for <style> in shadow
-     * roots or SVG.
-     */
-    async function moveAndReadRules(bodyHtml: string, setup: string) {
+    // JSDOM does not build sheets for <style> in shadow roots or SVG.
+    async function evaluateStyles(script: string) {
       const browser = await puppeteer.launch({
         headless: 'new',
         args: ['--no-sandbox', '--disable-setuid-sandbox'],
@@ -1294,7 +1289,15 @@ describe('diff algorithm for rrdom', () => {
             'utf8',
           ),
         );
-        return await page.evaluate(`
+        return await page.evaluate(script);
+      } finally {
+        await page.close();
+        await browser.close();
+      }
+    }
+
+    async function moveAndReadRules(bodyHtml: string, setup: string) {
+      return evaluateStyles(`
           document.write(
             '<!DOCTYPE html><html><head></head><body>' +
               ${JSON.stringify(bodyHtml)} +
@@ -1331,12 +1334,55 @@ describe('diff algorithm for rrdom', () => {
             before,
             after: rules(),
           });
-        `);
-      } finally {
-        await page.close();
-        await browser.close();
-      }
+      `);
     }
+
+    it('restores CSSOM before applying queued mutations to cross-document replacements', async () => {
+      const result = await evaluateStyles(`
+        const host = document.body.appendChild(document.createElement('div'));
+        const light = host.appendChild(document.createElement('style'));
+        const changed = host.appendChild(document.createElement('style'));
+        const shadow = host.attachShadow({ mode: 'open' });
+        const shadowStyle = shadow.appendChild(document.createElement('style'));
+        light.textContent = shadowStyle.textContent = changed.textContent = '.original { color: red; }';
+        light.sheet.deleteRule(0);
+        shadowStyle.sheet.insertRule('.added { color: blue; }', 1);
+        const mirror = rrdom.createMirror();
+        mirror.add(host, { id: 1, type: 2, tagName: 'div' });
+        mirror.add(light, { id: 2, type: 2, tagName: 'style' });
+        mirror.add(shadowStyle, { id: 3, type: 2, tagName: 'style' });
+        mirror.add(changed, { id: 4, type: 2, tagName: 'style' });
+        const virtual = rrdom.buildFromDom(document, mirror);
+        const moved = virtual.mirror.getNode(1);
+        const body = virtual.createElement('body');
+        virtual.body.removeChild(moved);
+        body.appendChild(moved);
+        virtual.mirror.getNode(3).rules.push({ source: 8 });
+        virtual.mirror.getNode(4).firstChild.data = '.changed { color: green; }';
+
+        const frame = document.body.appendChild(document.createElement('iframe'));
+        const destination = frame.contentDocument.body;
+        rrdom.diff(destination, body, {
+          mirror,
+          applyStyleSheetMutation: (_, sheet) =>
+            sheet.insertRule('.queued { color: green; }', sheet.cssRules.length),
+        }, virtual.mirror);
+        const replacement = destination.firstChild;
+        const selectors = (style) => Array.from(style.sheet.cssRules, r => r.selectorText);
+        ({
+          replaced: replacement !== host && !host.isConnected,
+          light: selectors(replacement.firstChild),
+          changed: selectors(replacement.lastChild),
+          shadow: selectors(replacement.shadowRoot.firstChild),
+        });
+      `);
+      expect(result).toEqual({
+        replaced: true,
+        light: [],
+        changed: ['.changed'],
+        shadow: ['.original', '.added', '.queued'],
+      });
+    });
 
     it('keeps CSSOM-only rules inside the shadow tree of a moved host', async () => {
       const result = await moveAndReadRules(
@@ -1866,6 +1912,26 @@ describe('diff algorithm for rrdom', () => {
   });
 
   describe('create or get a Node', () => {
+    it('retires a replaced document and its descendants even without an ownerDocument', () => {
+      const previous = document.implementation.createHTMLDocument();
+      const virtual = new RRDocument();
+      const meta = getDefaultSN(virtual, 1);
+      mirror.add(previous, meta);
+      mirror.add(previous.body, { ...elementSn, id: 2 });
+      virtual.mirror.add(virtual, meta);
+      const replacement = createOrGetNode(
+        virtual,
+        mirror,
+        virtual.mirror,
+        document,
+      );
+      expect(replacement).not.toBe(previous);
+      expect(mirror.getNode(1)).toBe(replacement);
+      expect(mirror.getNode(2)).toBeNull();
+      expect(mirror.getId(previous)).toBe(-1);
+      expect(mirror.getId(previous.body)).toBe(-1);
+    });
+
     it('retires shadow and iframe descendants before detaching the old subtree', () => {
       const host = document.createElement('div');
       document.body.appendChild(host);
