@@ -1,5 +1,6 @@
 import {
   type MaskInputOptions,
+  isShadowRoot,
   maskInputValue,
   Mirror,
   getInputType,
@@ -86,10 +87,19 @@ export function initMutationObserver(
   mutationBuffers.push(mutationBuffer);
   // see mutation.ts for details
   mutationBuffer.init(options);
+  const shadowHost = isShadowRoot(rootEl) ? dom.host(rootEl) : null;
   const observer = new (mutationObserverCtor() as new (
     callback: MutationCallback,
   ) => MutationObserver)(
-    callbackWrapper(mutationBuffer.processMutations.bind(mutationBuffer)),
+    callbackWrapper((mutations: MutationRecord[]) => {
+      // A host can move into a blocked region after its observer was attached.
+      if (
+        shadowHost &&
+        isBlocked(shadowHost, options.blockClass, options.blockSelector, true)
+      )
+        return;
+      mutationBuffer.processMutations(mutations);
+    }),
   );
   observer.observe(rootEl, {
     attributes: true,

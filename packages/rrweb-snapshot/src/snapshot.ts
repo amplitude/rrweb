@@ -22,6 +22,7 @@ import type {
 } from '@amplitude/rrweb-types';
 import {
   Mirror,
+  closestElementOfNode,
   is2DCanvasBlank,
   isElement,
   isShadowRoot,
@@ -226,27 +227,7 @@ export function _isBlockedElement(
   blockClass: string | RegExp,
   blockSelector: string | null,
 ): boolean {
-  try {
-    if (typeof blockClass === 'string') {
-      if (element.classList.contains(blockClass)) {
-        return true;
-      }
-    } else {
-      for (let eIndex = element.classList.length; eIndex--; ) {
-        const className = element.classList[eIndex];
-        if (blockClass.test(className)) {
-          return true;
-        }
-      }
-    }
-    if (blockSelector) {
-      return element.matches(blockSelector);
-    }
-  } catch (e) {
-    //
-  }
-
-  return false;
+  return matchesClassOrSelector(element, blockClass, blockSelector, false);
 }
 
 export function classMatchesRegex(
@@ -254,20 +235,59 @@ export function classMatchesRegex(
   regex: RegExp,
   checkAncestors: boolean,
 ): boolean {
-  if (!node) return false;
-  if (node.nodeType !== node.ELEMENT_NODE) {
-    if (!checkAncestors) return false;
-    return classMatchesRegex(dom.parentNode(node), regex, checkAncestors);
-  }
-
-  for (let eIndex = (node as HTMLElement).classList.length; eIndex--; ) {
-    const className = (node as HTMLElement).classList[eIndex];
-    if (regex.test(className)) {
-      return true;
+  while (node) {
+    if (isElement(node)) {
+      for (let i = node.classList.length; i--; ) {
+        if (regex.global || regex.sticky) regex.lastIndex = 0;
+        if (regex.test(node.classList[i])) return true;
+      }
     }
+    if (!checkAncestors) return false;
+    node =
+      node.nodeType === node.DOCUMENT_FRAGMENT_NODE && isShadowRoot(node)
+        ? dom.host(node)
+        : dom.parentNode(node);
   }
-  if (!checkAncestors) return false;
-  return classMatchesRegex(dom.parentNode(node), regex, checkAncestors);
+  return false;
+}
+
+/** Native closest() stops at each shadow root. Resume at its host. */
+export function matchesClassOrSelector(
+  el: Element,
+  className: string | RegExp,
+  selector: string | null,
+  checkAncestors: boolean,
+): boolean {
+  if (typeof className !== 'string') {
+    if (classMatchesRegex(el, className, checkAncestors)) return true;
+    if (!selector) return false;
+  }
+  for (;;) {
+    if (typeof className === 'string' && className) {
+      if (el.classList.contains(className)) return true;
+      if (checkAncestors) {
+        try {
+          if (el.closest(`.${className}`)) return true;
+        } catch {
+          // A class name may not be a valid CSS identifier.
+        }
+      }
+    }
+    if (selector) {
+      try {
+        if (checkAncestors ? el.closest(selector) : el.matches(selector))
+          return true;
+      } catch {
+        // Ignore malformed selectors without skipping the host class check.
+      }
+    }
+    if (!checkAncestors || !('getRootNode' in el)) return false;
+    const root = dom.getRootNode(el);
+    if (root.nodeType !== root.DOCUMENT_FRAGMENT_NODE) return false;
+    const host = isShadowRoot(root) && dom.host(root);
+    if (!host) return false;
+    el = host;
+  }
 }
 
 export function needMaskingText(
@@ -276,41 +296,14 @@ export function needMaskingText(
   maskTextSelector: string | null,
   checkAncestors: boolean,
 ): boolean {
-  let el: Element;
-  if (isElement(node)) {
-    el = node;
-    if (!dom.childNodes(el).length) {
-      // optimisation: we can avoid any of the below checks on leaf elements
-      // as masking is applied to child text nodes only
-      return false;
-    }
-  } else if (dom.parentElement(node) === null) {
-    // should warn? maybe a text node isn't attached to a parent node yet?
+  // A host can have only shadow children, which inherit its masking decision.
+  if (isElement(node) && !dom.childNodes(node).length && !dom.shadowRoot(node))
     return false;
-  } else {
-    el = dom.parentElement(node)!;
-  }
-  try {
-    if (typeof maskTextClass === 'string') {
-      if (checkAncestors) {
-        if (el.closest(`.${maskTextClass}`)) return true;
-      } else {
-        if (el.classList.contains(maskTextClass)) return true;
-      }
-    } else {
-      if (classMatchesRegex(el, maskTextClass, checkAncestors)) return true;
-    }
-    if (maskTextSelector) {
-      if (checkAncestors) {
-        if (el.closest(maskTextSelector)) return true;
-      } else {
-        if (el.matches(maskTextSelector)) return true;
-      }
-    }
-  } catch (e) {
-    //
-  }
-  return false;
+  const el = closestElementOfNode(node);
+  return (
+    !!el &&
+    matchesClassOrSelector(el, maskTextClass, maskTextSelector, checkAncestors)
+  );
 }
 
 // https://stackoverflow.com/a/36155560
@@ -540,7 +533,7 @@ function serializeTextNode(
   }
   if (!isStyle && !isScript && textContent && needsMask) {
     textContent = maskTextFn
-      ? maskTextFn(textContent, dom.parentElement(n))
+      ? maskTextFn(textContent, closestElementOfNode(n))
       : textContent.replace(/[\S]/g, '*');
   }
 

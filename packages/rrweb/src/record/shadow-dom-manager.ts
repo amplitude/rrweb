@@ -6,7 +6,7 @@ import type {
   scrollCallback,
 } from '@amplitude/rrweb-types';
 import type { MutationBufferParam } from '../types';
-import { inDom, patch } from '../utils';
+import { inDom, isBlocked, patch } from '../utils';
 import {
   initAdoptedStyleSheetObserver,
   initMutationObserver,
@@ -49,9 +49,17 @@ export class ShadowDomManager {
     this.patchAttachShadow(Element, document);
   }
 
-  public addShadowRoot(shadowRoot: ShadowRoot, doc: Document) {
+  /** Shared by full snapshots, added hosts and late attachShadow calls. */
+  public observeShadowRoot(host: Node, doc: Document) {
+    const shadowRoot = dom.shadowRoot(host);
+    if (!shadowRoot || this.shadowDoms.has(shadowRoot)) return;
     if (!isNativeShadowDom(shadowRoot)) return;
-    if (this.shadowDoms.has(shadowRoot)) return;
+    const { blockClass, blockSelector } = this.bypassOptions;
+    if (isBlocked(host, blockClass, blockSelector, true)) return;
+    this.addShadowRoot(shadowRoot, doc);
+  }
+
+  private addShadowRoot(shadowRoot: ShadowRoot, doc: Document) {
     this.shadowDoms.add(shadowRoot);
     const observer = initMutationObserver(
       {
@@ -77,6 +85,8 @@ export class ShadowDomManager {
     // Defer observer setup to avoid adoptedStyleSheet events being created
     // before the full snapshot is created or attachShadow action is recorded.
     setTimeout(() => {
+      const { blockClass, blockSelector } = this.bypassOptions;
+      if (isBlocked(shadowRoot, blockClass, blockSelector, true)) return;
       if (
         shadowRoot.adoptedStyleSheets &&
         shadowRoot.adoptedStyleSheets.length > 0
@@ -134,9 +144,7 @@ export class ShadowDomManager {
             // For the shadow dom elements in the document, monitor their dom mutations.
             // For shadow dom elements that aren't in the document yet,
             // we start monitoring them once their shadow dom host is appended to the document.
-            const shadowRootEl = dom.shadowRoot(this);
-            if (shadowRootEl && inDom(this))
-              manager.addShadowRoot(shadowRootEl, doc);
+            if (inDom(this)) manager.observeShadowRoot(this, doc);
             return sRoot;
           };
         },

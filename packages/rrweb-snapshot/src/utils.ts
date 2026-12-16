@@ -31,6 +31,17 @@ export function isShadowRoot(n: Node): n is ShadowRoot {
   );
 }
 
+/** A shadow root and its direct text children use the host as their element. */
+export function closestElementOfNode(node: Node | null): HTMLElement | null {
+  if (!node) return null;
+  if (isElement(node)) return node as HTMLElement;
+  const parent =
+    node.nodeType === node.DOCUMENT_FRAGMENT_NODE ? node : dom.parentNode(node);
+  if (!parent) return null;
+  if (isElement(parent)) return parent as HTMLElement;
+  return isShadowRoot(parent) ? (dom.host(parent) as HTMLElement) : null;
+}
+
 /**
  * To fix the issue https://github.com/rrweb-io/rrweb/issues/933.
  * Some websites use polyfilled shadow dom and this function is used to detect this situation.

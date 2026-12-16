@@ -143,6 +143,163 @@ describe('record', function (this: ISuite) {
     ]);
   });
 
+  it.each(['class', 'selector', 'regex'] as const)(
+    'masks text through nested shadow hosts by %s',
+    async (rule) => {
+      const events = await ctx.page.evaluate(async (rule) => {
+        const { record } = (window as unknown as IWindow).rrweb;
+        const recorded: eventWithTime[] = [];
+        const host = document.createElement('div');
+        const light = document.createElement('span');
+        light.className = 'masked';
+        light.textContent = 'sample-light';
+        document.body.append(light);
+        if (rule === 'selector') {
+          // Exercise a mask above the outermost host.
+          light.append(host);
+        } else {
+          host.className = 'masked';
+          document.body.append(host);
+        }
+        const inner = document.createElement('section');
+        host.attachShadow({ mode: 'open' }).append(inner);
+        const root = inner.attachShadow({ mode: 'open' });
+        const label = document.createElement('label');
+        label.textContent = 'sample-initial';
+        root.append(label);
+        const stop = record({
+          emit: (event) => recorded.push(event),
+          maskTextClass:
+            rule === 'regex'
+              ? /^masked$/g
+              : rule === 'class'
+              ? 'masked'
+              : 'unused',
+          maskTextSelector: rule === 'selector' ? '.masked' : undefined,
+          maskTextFn: (text, el) => `${el?.tagName}:${text.length}`,
+        });
+        label.append('sample-added');
+        await Promise.resolve();
+        label.firstChild!.textContent = 'sample-change';
+        await Promise.resolve();
+        stop?.();
+        return recorded;
+      }, rule);
+      const serialized = JSON.stringify(events);
+      expect(serialized).not.toContain('sample-');
+      expect(serialized).toContain('SPAN:12');
+      expect(serialized).toContain('LABEL:14');
+      expect(serialized).toContain('LABEL:12');
+      expect(serialized).toContain('LABEL:13');
+    },
+  );
+
+  it('passes the host to the mask callback for direct shadow text', async () => {
+    const events = await ctx.page.evaluate(async () => {
+      const { record } = (window as unknown as IWindow).rrweb;
+      const recorded: eventWithTime[] = [];
+      const host = document.createElement('section');
+      document.body.append(host);
+      const root = host.attachShadow({ mode: 'open' });
+      root.append('sample-initial');
+      const stop = record({
+        emit: (event) => recorded.push(event),
+        maskTextSelector: '*',
+        maskTextFn: (text, el) => `${el?.tagName}:${text.length}`,
+      });
+      root.append('sample-added');
+      await Promise.resolve();
+      root.lastChild!.textContent = 'sample-change';
+      await Promise.resolve();
+      stop?.();
+      return recorded;
+    });
+    const serialized = JSON.stringify(events);
+    expect(serialized).not.toContain('sample-');
+    expect(serialized).toContain('SECTION:14');
+    expect(serialized).toContain('SECTION:12');
+    expect(serialized).toContain('SECTION:13');
+  });
+
+  it.each(['class', 'selector', 'regex'] as const)(
+    'skips observers and input for shadow hosts blocked by %s',
+    async (rule) => {
+      const { events, observed } = await ctx.page.evaluate(async (rule) => {
+        const { record } = (window as unknown as IWindow).rrweb;
+        const events: eventWithTime[] = [];
+        const observed: string[] = [];
+        const observe = MutationObserver.prototype.observe;
+        MutationObserver.prototype.observe = function (target, options) {
+          if (target instanceof ShadowRoot) observed.push(target.host.id);
+          observe.call(this, target, options);
+        };
+        const makeHost = (id: string) => {
+          const host = document.createElement('div');
+          host.id = id;
+          if (id !== 'control') host.className = 'blocked';
+          return host;
+        };
+        const initial = makeHost('initial');
+        const initialRoot = initial.attachShadow({ mode: 'open' });
+        const late = makeHost('late');
+        const nested = document.createElement('div');
+        initialRoot.append(nested, 'omitted-initial');
+        const control = makeHost('control');
+        const controlRoot = control.attachShadow({ mode: 'open' });
+        document.body.append(initial, late, control);
+        const stop = record({
+          emit: (event) => events.push(event),
+          blockClass:
+            rule === 'regex'
+              ? /^blocked$/g
+              : rule === 'class'
+              ? 'blocked'
+              : 'unused',
+          blockSelector: rule === 'selector' ? '.blocked' : undefined,
+        });
+        const added = makeHost('added');
+        const addedRoot = added.attachShadow({ mode: 'open' });
+        document.body.append(added);
+        await Promise.resolve();
+        const lateRoot = late.attachShadow({ mode: 'open' });
+        const nestedRoot = nested.attachShadow({ mode: 'open' });
+        for (const root of [
+          initialRoot,
+          addedRoot,
+          lateRoot,
+          nestedRoot,
+          controlRoot,
+        ]) {
+          const input = document.createElement('input');
+          const prefix = root === controlRoot ? 'visible' : 'omitted';
+          input.title = `${prefix}-attribute`;
+          root.append(input, `${prefix}-text`);
+          await Promise.resolve();
+          input.value = `${prefix}-input`;
+          input.dispatchEvent(
+            new Event('input', { bubbles: true, composed: true }),
+          );
+        }
+        await Promise.resolve();
+        // Already observed: recheck the host before processing later batches.
+        control.className = 'blocked';
+        controlRoot.querySelector('input')!.title = 'omitted-update';
+        controlRoot.lastChild!.textContent = 'omitted-change';
+        controlRoot.append('omitted-add');
+        await Promise.resolve();
+        stop?.();
+        MutationObserver.prototype.observe = observe;
+        return { events, observed };
+      }, rule);
+      expect(observed).toEqual(['control']);
+      const serialized = JSON.stringify(events);
+      expect(serialized).not.toContain('omitted-');
+      expect(serialized).toContain('visible-attribute');
+      expect(serialized).toContain('visible-text');
+      expect(serialized).toContain('visible-input');
+    },
+  );
+
   it('will only have one full snapshot without checkout config', async () => {
     await ctx.page.evaluate(() => {
       const { record } = (window as unknown as IWindow).rrweb;
