@@ -461,19 +461,33 @@ describe('diff algorithm for rrdom', () => {
       vi.restoreAllMocks();
     });
 
-    it('can diff properties for canvas', async () => {
-      const element = document.createElement('canvas');
+    it('filters incoming attributes and preserves ordinary updates and removals', () => {
+      const element = document.createElement('a');
+      element.setAttribute('href', '#old');
+      element.setAttribute('title', 'old');
+      const rrDocument = new RRDocument();
+      const link = rrDocument.createElement('a');
+      link.attributes = { href: 'JavaScript:', OnFocus: '', id: 'new' };
+      diff(element, link, replayer);
+      expect(element.getAttributeNames()).toEqual(['id']);
+      expect(element.id).toBe('new');
+    });
+
+    it('creates both canvas images in the canvas document', () => {
+      const doc = document.implementation.createHTMLDocument();
+      const element = doc.createElement('canvas');
       const rrDocument = new RRDocument();
       const rrCanvas = rrDocument.createElement('canvas');
       const sn = Object.assign({}, elementSn, { tagName: 'canvas' });
       rrDocument.mirror.add(rrCanvas, sn);
       rrCanvas.attributes['rr_dataURL'] = 'data:image/png;base64,';
+      rrCanvas.rr_dataURL = 'data:image/png;base64,';
 
-      vi.spyOn(document, 'createElement');
+      const create = vi.spyOn(doc, 'createElement');
 
       diff(element, rrCanvas, replayer);
-      expect(document.createElement).toHaveBeenCalledWith('img');
-      vi.restoreAllMocks();
+      expect(create.mock.calls).toEqual([['img'], ['img']]);
+      create.mockRestore();
     });
 
     it('can omit srcdoc attribute of iframe element', () => {
@@ -491,6 +505,22 @@ describe('diff algorithm for rrdom', () => {
   });
 
   describe('diff children', () => {
+    it('creates replacements and their children in the target document before insertion', () => {
+      const doc = document.implementation.createHTMLDocument();
+      const old = doc.body.appendChild(doc.createElement('div'));
+      const rrDocument = new RRDocument();
+      const replacement = rrDocument.createElement('section');
+      replacement.appendChild(rrDocument.createTextNode('sample'));
+      const createElement = vi.spyOn(doc, 'createElement');
+      const createText = vi.spyOn(doc, 'createTextNode');
+      diff(old, replacement, replayer);
+      expect(createElement).toHaveBeenCalledWith('SECTION');
+      expect(createText).toHaveBeenCalledWith('sample');
+      expect(doc.body.innerHTML).toBe('<section>sample</section>');
+      createElement.mockRestore();
+      createText.mockRestore();
+    });
+
     it('append elements', () => {
       const node = createTree(
         {
@@ -1836,6 +1866,25 @@ describe('diff algorithm for rrdom', () => {
   });
 
   describe('create or get a Node', () => {
+    it('uses the supplied document even if another document has the same node ID', () => {
+      const doc = document.implementation.createHTMLDocument();
+      const rrDocument = new RRDocument();
+      const nodes = [
+        rrDocument.createElement('span'),
+        rrDocument.createTextNode('text'),
+        rrDocument.createComment('comment'),
+        rrDocument.createDocumentType('html', '', ''),
+      ];
+      nodes.forEach((node, id) => {
+        rrDocument.mirror.add(node, getDefaultSN(node, id));
+        const previous = createOrGetNode(node, mirror, rrDocument.mirror);
+        const result = createOrGetNode(node, mirror, rrDocument.mirror, doc);
+        expect(result).not.toBe(previous);
+        expect(result.ownerDocument).toBe(doc);
+        expect(mirror.getNode(id)).toBe(result);
+      });
+    });
+
     it('create a real HTML element from RRElement', () => {
       const rrDocument = new RRDocument();
       const rrNode = rrDocument.createElement('DIV');

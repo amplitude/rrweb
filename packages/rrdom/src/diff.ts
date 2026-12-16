@@ -1,4 +1,7 @@
-import { type Mirror as NodeMirror } from '@amplitude/rrweb-snapshot';
+import {
+  isBlockedReplayAttribute,
+  type Mirror as NodeMirror,
+} from '@amplitude/rrweb-snapshot';
 import { NodeType as NodeType_2 } from '@amplitude/rrweb-types';
 import type {
   canvasEventWithTime,
@@ -108,14 +111,21 @@ export function diff(
   rrnodeMirror: Mirror = (newTree as RRDocument).mirror ||
     (newTree.ownerDocument as RRDocument).mirror,
 ) {
+  // Resolve from the real tree on each descent, including nested iframes.
+  const doc =
+    oldTree.nodeType === oldTree.DOCUMENT_NODE
+      ? (oldTree as Document)
+      : oldTree.ownerDocument;
+  if (!doc) return;
   oldTree = diffBeforeUpdatingChildren(
     oldTree,
     newTree,
     replayer,
     rrnodeMirror,
+    doc,
   );
 
-  diffChildren(oldTree, newTree, replayer, rrnodeMirror);
+  diffChildren(oldTree, newTree, replayer, rrnodeMirror, doc);
 
   diffAfterUpdatingChildren(oldTree, newTree, replayer);
 }
@@ -128,6 +138,7 @@ function diffBeforeUpdatingChildren(
   newTree: IRRNode,
   replayer: ReplayerHandler,
   rrnodeMirror: Mirror,
+  doc: Document,
 ) {
   if (replayer.afterAppend && !createdNodeSet) {
     createdNodeSet = new WeakSet();
@@ -141,6 +152,7 @@ function diffBeforeUpdatingChildren(
       newTree,
       replayer.mirror,
       rrnodeMirror,
+      doc,
     );
     oldTree.parentNode?.replaceChild(calibratedOldTree, oldTree);
     oldTree = calibratedOldTree;
@@ -191,6 +203,7 @@ function diffBeforeUpdatingChildren(
           newRRElement.shadowRoot,
           replayer,
           rrnodeMirror,
+          doc,
         );
       }
       /**
@@ -256,8 +269,15 @@ function diffAfterUpdatingChildren(
         case 'CANVAS': {
           const rrCanvasElement = newTree as RRCanvasElement;
           // This canvas element is created with initial data in an iframe element. https://github.com/rrweb-io/rrweb/pull/944
-          if (rrCanvasElement.rr_dataURL !== null) {
-            const image = document.createElement('img');
+          if (
+            rrCanvasElement.rr_dataURL !== null &&
+            !isBlockedReplayAttribute(
+              'canvas',
+              'rr_dataURL',
+              rrCanvasElement.rr_dataURL,
+            )
+          ) {
+            const image = oldElement.ownerDocument.createElement('img');
             image.onload = () => {
               const ctx = (oldElement as HTMLCanvasElement).getContext('2d');
               if (ctx) {
@@ -339,11 +359,15 @@ function diffProps(
 
   for (const name in newAttributes) {
     const newValue = newAttributes[name];
+    if (isBlockedReplayAttribute(newTree.tagName, name, newValue)) {
+      oldTree.removeAttribute(name);
+      continue;
+    }
     const sn = rrnodeMirror.getMeta(newTree) as elementNode | null;
     if (sn?.isSVG && NAMESPACES[name])
       oldTree.setAttributeNS(NAMESPACES[name], name, newValue);
     else if (newTree.tagName === 'CANVAS' && name === 'rr_dataURL') {
-      const image = document.createElement('img');
+      const image = oldTree.ownerDocument.createElement('img');
       image.src = newValue;
       image.onload = () => {
         const ctx = (oldTree as HTMLCanvasElement).getContext('2d');
@@ -375,6 +399,7 @@ function diffChildren(
   newTree: IRRNode,
   replayer: ReplayerHandler,
   rrnodeMirror: Mirror,
+  doc: Document,
 ) {
   const oldChildren: (Node | undefined)[] = Array.from(oldTree.childNodes);
   const newChildren = newTree.childNodes;
@@ -475,6 +500,7 @@ function diffChildren(
           newStartNode,
           replayer.mirror,
           rrnodeMirror,
+          doc,
         );
 
         if (
@@ -525,6 +551,7 @@ function diffChildren(
         newChildren[newStartIndex],
         replayer.mirror,
         rrnodeMirror,
+        doc,
       );
       try {
         insertPreservingCSSOM(
@@ -660,19 +687,26 @@ export function createOrGetNode(
   rrNode: IRRNode,
   domMirror: NodeMirror,
   rrnodeMirror: Mirror,
+  // Preserve the exported three-argument API. Replay always supplies a document.
+  doc: Document = document,
 ): Node {
   const nodeId = rrnodeMirror.getId(rrNode);
   const sn = rrnodeMirror.getMeta(rrNode);
   let node: Node | null = null;
   // negative ids shouldn't be compared accross mirrors
   if (nodeId > -1) node = domMirror.getNode(nodeId);
-  if (node !== null && sameNodeType(node, rrNode)) return node;
+  if (
+    node &&
+    (node === doc || node.ownerDocument === doc) &&
+    sameNodeType(node, rrNode)
+  )
+    return node;
   switch (rrNode.RRNodeType) {
     case NodeType_2.Document:
-      node = new Document();
+      node = doc.implementation.createDocument(null, '', null);
       break;
     case NodeType_2.DocumentType:
-      node = document.implementation.createDocumentType(
+      node = doc.implementation.createDocumentType(
         (rrNode as IRRDocumentType).name,
         (rrNode as IRRDocumentType).publicId,
         (rrNode as IRRDocumentType).systemId,
@@ -682,18 +716,18 @@ export function createOrGetNode(
       let tagName = (rrNode as IRRElement).tagName.toLowerCase();
       tagName = SVGTagMap[tagName] || tagName;
       if (sn && 'isSVG' in sn && sn?.isSVG) {
-        node = document.createElementNS(NAMESPACES['svg'], tagName);
-      } else node = document.createElement((rrNode as IRRElement).tagName);
+        node = doc.createElementNS(NAMESPACES['svg'], tagName);
+      } else node = doc.createElement((rrNode as IRRElement).tagName);
       break;
     }
     case NodeType_2.Text:
-      node = document.createTextNode((rrNode as IRRText).data);
+      node = doc.createTextNode((rrNode as IRRText).data);
       break;
     case NodeType_2.Comment:
-      node = document.createComment((rrNode as IRRComment).data);
+      node = doc.createComment((rrNode as IRRComment).data);
       break;
     case NodeType_2.CDATA:
-      node = document.createCDATASection((rrNode as IRRCDATASection).data);
+      node = doc.createCDATASection((rrNode as IRRCDATASection).data);
       break;
   }
 

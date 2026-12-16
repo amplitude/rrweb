@@ -159,6 +159,32 @@ export function buildStyleNode(
   }
 }
 
+const urlAttribute =
+  /^(?:href|xlink:href|src|action|formaction|data|poster|background|cite|codebase|rr_dataURL)$/i;
+
+/** Keep the same attribute policy for snapshots, virtual DOM and live mutations. */
+export function isBlockedReplayAttribute(
+  tagName: string,
+  name: string,
+  value: string | number,
+) {
+  if (/^on/i.test(name)) return true;
+  if (typeof value !== 'string' || !urlAttribute.test(name)) return false;
+
+  // URL parsing discards ASCII tabs/newlines and leading C0 controls and space.
+  // eslint-disable-next-line no-control-regex
+  const url = value.replace(/[\t\n\r]/g, '').replace(/^[\x00-\x20]+/, '');
+  if (/^(?:javascript|vbscript):/i.test(url)) return true;
+  if (!/^data:/i.test(url)) return false;
+  // Preserve inlined resources only in resource contexts. In particular an
+  // SVG used as an image isn't equivalent to an SVG opened as a document.
+  if (/^(?:img|image|canvas|source|audio|video|input|track)$/i.test(tagName))
+    return !/^data:(?:image\/|audio\/|video\/|text\/vtt[;,])/i.test(url);
+  if (/^link$/i.test(tagName))
+    return !/^data:(?:image\/|font\/|text\/css[;,])/i.test(url);
+  return true;
+}
+
 function buildNode(
   n: serializedNodeWithId,
   options: {
@@ -232,6 +258,8 @@ function buildNode(
          */
         if (value === true) value = '';
 
+        if (isBlockedReplayAttribute(tagName, name, value)) continue;
+
         if (name.startsWith('rr_')) {
           specialAttributes[name] = value;
           continue;
@@ -256,15 +284,6 @@ function buildNode(
               name,
               value.toString(),
             );
-          } else if (
-            name === 'onload' ||
-            name === 'onclick' ||
-            name.substring(0, 7) === 'onmouse'
-          ) {
-            // Rename some of the more common atttributes from https://www.w3schools.com/tags/ref_eventattributes.asp
-            // as setting them triggers a console.error (which shows up despite the try/catch)
-            // Assumption: these attributes are not used to css
-            node.setAttribute('_' + name, value.toString());
           } else if (
             tagName === 'meta' &&
             n.attributes['http-equiv'] === 'Content-Security-Policy' &&
