@@ -67,6 +67,10 @@ export type recordOptions<T> = {
   recordDOM?: boolean;
   recordCanvas?: boolean;
   recordCrossOriginIframes?: boolean;
+  /** Exact HTTP(S) origin of the immediate parent for cross-origin relay. Omit for legacy delivery to any parent. */
+  parentTargetOrigin?: string;
+  /** Exact HTTP(S) child origins to accept when relaying. Omit for all, or pass [] for none. */
+  allowedChildOrigins?: readonly string[];
   recordAfter?: 'DOMContentLoaded' | 'load';
   userTriggeredOnInput?: boolean;
   collectFonts?: boolean;

@@ -29,7 +29,7 @@ import {
   type adoptedStyleSheetParam,
 } from '@amplitude/rrweb-types';
 import type { CrossOriginIframeMessageEventContent } from '../types';
-import { IframeManager } from './iframe-manager';
+import { IframeManager, isIframeOrigin } from './iframe-manager';
 import { ShadowDomManager } from './shadow-dom-manager';
 import { CanvasManager } from './observers/canvas/canvas-manager';
 import { StylesheetManager } from './stylesheet-manager';
@@ -46,6 +46,7 @@ let wrappedEmit!: (e: eventWithoutTime, isCheckout?: boolean) => void;
 let takeFullSnapshot!: (isCheckout?: boolean) => void;
 let canvasManager!: CanvasManager;
 let recording = false;
+let warnedAboutParentOrigin = false;
 
 // Multiple tools (i.e. MooTools, Prototype.js) override Array.from and drop support for the 2nd parameter
 // Try to pull a clean implementation from a newly created iframe
@@ -90,6 +91,8 @@ export function record<T = eventWithTime>(
     recordDOM = true,
     recordCanvas = false,
     recordCrossOriginIframes = false,
+    parentTargetOrigin,
+    allowedChildOrigins,
     recordAfter = options.recordAfter === 'DOMContentLoaded'
       ? options.recordAfter
       : 'load',
@@ -103,8 +106,6 @@ export function record<T = eventWithTime>(
     errorHandler,
     applyBackgroundColorToBlockedElements = false,
   } = options;
-
-  registerErrorHandler(errorHandler);
 
   const inEmittingFrame = recordCrossOriginIframes
     ? window.parent === window
@@ -131,6 +132,25 @@ export function record<T = eventWithTime>(
       /* no-op since in this case we don't need to record anything from this frame in particular */
     };
   }
+  if (passEmitsToParent) {
+    if (
+      parentTargetOrigin !== undefined &&
+      !isIframeOrigin(parentTargetOrigin)
+    ) {
+      console.warn(
+        'rrweb: invalid parentTargetOrigin; not recording this frame.',
+      );
+      return;
+    }
+    if (parentTargetOrigin === undefined && !warnedAboutParentOrigin) {
+      warnedAboutParentOrigin = true;
+      console.warn(
+        'rrweb: set parentTargetOrigin to limit recording delivery to a trusted parent.',
+      );
+    }
+  }
+  registerErrorHandler(errorHandler);
+
   // move departed options to new options
   if (mousemoveWait !== undefined && sampling.mousemove === undefined) {
     sampling.mousemove = mousemoveWait;
@@ -229,7 +249,7 @@ export function record<T = eventWithTime>(
         origin: window.location.origin,
         isCheckout,
       };
-      window.parent.postMessage(message, '*');
+      window.parent.postMessage(message, parentTargetOrigin ?? '*');
     }
 
     if (e.type === EventType.FullSnapshot) {
@@ -301,6 +321,7 @@ export function record<T = eventWithTime>(
     mutationCb: wrappedMutationEmit,
     stylesheetManager: stylesheetManager,
     recordCrossOriginIframes,
+    allowedChildOrigins,
     wrappedEmit,
   });
 
@@ -634,12 +655,14 @@ export function record<T = eventWithTime>(
       );
     }
     return () => {
+      iframeManager.destroy();
       handlers.forEach((h) => h());
       processedNodeManager.destroy();
       recording = false;
       unregisterErrorHandler();
     };
   } catch (error) {
+    iframeManager.destroy();
     // TODO: handle internal error
     console.warn(error);
   }
@@ -672,5 +695,7 @@ record.takeFullSnapshot = (isCheckout?: boolean) => {
 record.mirror = mirror;
 /** Allows hosts to reuse native clicks without installing another listener. */
 record.supportsNativeMouseInteraction = true;
+/** Both parentTargetOrigin and allowedChildOrigins are enforced by this recorder. */
+record.supportsIframeOrigins = true as const;
 
 export default record;

@@ -11,6 +11,19 @@ import type {
 } from '@amplitude/rrweb-types';
 import type { StylesheetManager } from './stylesheet-manager';
 
+// Match the browser's serialized origin, not a URL that happens to contain it.
+export function isIframeOrigin(value: string): boolean {
+  try {
+    const url = new URL(value);
+    return (
+      (url.protocol === 'https:' || url.protocol === 'http:') &&
+      url.origin === value
+    );
+  } catch {
+    return false;
+  }
+}
+
 export class IframeManager {
   private iframes: WeakMap<HTMLIFrameElement, true> = new WeakMap();
   private crossOriginIframeMap: WeakMap<MessageEventSource, HTMLIFrameElement> =
@@ -24,28 +37,43 @@ export class IframeManager {
   private wrappedEmit: (e: eventWithoutTime, isCheckout?: boolean) => void;
   private loadListener?: (iframeEl: HTMLIFrameElement) => unknown;
   private stylesheetManager: StylesheetManager;
-  private recordCrossOriginIframes: boolean;
+  private allowedChildOrigins?: ReadonlySet<string>;
+  private messageListeners?: AbortController;
 
   constructor(options: {
     mirror: Mirror;
     mutationCb: mutationCallBack;
     stylesheetManager: StylesheetManager;
     recordCrossOriginIframes: boolean;
+    allowedChildOrigins?: readonly string[];
     wrappedEmit: (e: eventWithoutTime, isCheckout?: boolean) => void;
   }) {
     this.mutationCb = options.mutationCb;
     this.wrappedEmit = options.wrappedEmit;
     this.stylesheetManager = options.stylesheetManager;
-    this.recordCrossOriginIframes = options.recordCrossOriginIframes;
     this.crossOriginIframeStyleMirror = new CrossOriginIframeMirror(
       this.stylesheetManager.styleMirror.generateId.bind(
         this.stylesheetManager.styleMirror,
       ),
     );
     this.mirror = options.mirror;
-    if (this.recordCrossOriginIframes) {
-      window.addEventListener('message', this.handleMessage.bind(this));
+    if (options.recordCrossOriginIframes) {
+      const origins = options.allowedChildOrigins;
+      if (origins !== undefined) {
+        this.allowedChildOrigins = new Set(
+          Array.isArray(origins) ? origins.filter(isIframeOrigin) : [],
+        );
+        if (!this.allowedChildOrigins.size) return;
+      }
+      this.messageListeners = new AbortController();
+      window.addEventListener('message', this.handleMessage, {
+        signal: this.messageListeners.signal,
+      });
     }
+  }
+
+  public destroy() {
+    this.messageListeners?.abort();
   }
 
   public addIframe(iframeEl: HTMLIFrameElement) {
@@ -77,11 +105,10 @@ export class IframeManager {
     });
 
     // Receive messages (events) coming from cross-origin iframes that are nested in this same-origin iframe.
-    if (this.recordCrossOriginIframes)
-      iframeEl.contentWindow?.addEventListener(
-        'message',
-        this.handleMessage.bind(this),
-      );
+    if (this.messageListeners)
+      iframeEl.contentWindow?.addEventListener('message', this.handleMessage, {
+        signal: this.messageListeners.signal,
+      });
 
     this.loadListener?.(iframeEl);
 
@@ -95,10 +122,13 @@ export class IframeManager {
         this.mirror.getId(iframeEl.contentDocument),
       );
   }
-  private handleMessage(message: MessageEvent | CrossOriginIframeMessageEvent) {
+  private handleMessage = (message: MessageEvent) => {
     const crossOriginMessageEvent = message as CrossOriginIframeMessageEvent;
     if (
-      crossOriginMessageEvent.data.type !== 'rrweb' ||
+      this.messageListeners?.signal.aborted ||
+      crossOriginMessageEvent.data?.type !== 'rrweb' ||
+      (this.allowedChildOrigins &&
+        !this.allowedChildOrigins.has(message.origin)) ||
       // To filter out the rrweb messages which are forwarded by some sites.
       crossOriginMessageEvent.origin !== crossOriginMessageEvent.data.origin
     )
@@ -120,7 +150,7 @@ export class IframeManager {
         transformedEvent,
         crossOriginMessageEvent.data.isCheckout,
       );
-  }
+  };
 
   private transformCrossOriginEvent(
     iframeEl: HTMLIFrameElement,

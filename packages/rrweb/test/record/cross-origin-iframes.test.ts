@@ -578,6 +578,216 @@ describe('cross origin iframes', function (this: ISuite) {
   });
 });
 
+describe('iframe relay origins', () => {
+  type RelayWindow = Window & {
+    rrweb: typeof import('../../src/index');
+    received: EventType[];
+    emitted: EventType[];
+    stopRecording?: listenerHandler;
+    done: boolean;
+  };
+  let browser: puppeteer.Browser;
+  let servers: http.Server[];
+  let parent: string, child: string, other: string;
+  let page: puppeteer.Page;
+  let frame: puppeteer.Frame;
+  const bundle = path.resolve(__dirname, '../../dist/rrweb.umd.cjs');
+
+  beforeAll(async () => {
+    browser = await launchPuppeteer();
+    servers = await Promise.all([
+      startServer(0),
+      startServer(0),
+      startServer(0),
+    ]);
+    [parent, child, other] = servers.map(getServerURL);
+  });
+
+  afterAll(async () => {
+    await browser.close();
+    servers.forEach((server) => server.close());
+  });
+
+  beforeEach(async () => {
+    page = await browser.newPage();
+    await loadParent(parent);
+  });
+
+  async function loadParent(origin: string) {
+    await page.goto(`${origin}/html/blank.html`);
+    await page.setContent(`<iframe src="${child}/html/blank.html"></iframe>`);
+    frame = page.mainFrame().childFrames()[0];
+    await page.addScriptTag({ path: bundle });
+    await page.evaluate(() => {
+      const win = window as unknown as RelayWindow;
+      win.received = [];
+      win.emitted = [];
+      win.onmessage = ({ data }) => {
+        if (data?.type === 'rrweb') win.received.push(data.event.type);
+        if (data === 'done') win.done = true;
+      };
+    });
+  }
+
+  afterEach(async () => {
+    await page.close();
+  });
+
+  async function collect(allowedChildOrigins?: string[], recordDOM = true) {
+    await page.evaluate(
+      (allowedChildOrigins, recordDOM) => {
+        const win = window as unknown as RelayWindow;
+        win.stopRecording?.();
+        win.stopRecording = win.rrweb.record({
+          recordCrossOriginIframes: true,
+          allowedChildOrigins,
+          recordDOM,
+          emit: (event) => win.emitted.push(event.type),
+        });
+        win.emitted = []; // Ignore the parent's initial snapshot.
+      },
+      allowedChildOrigins,
+      recordDOM,
+    );
+  }
+
+  async function relay(parentTargetOrigin?: string) {
+    await page.evaluate(() => {
+      const win = window as unknown as RelayWindow;
+      win.received = [];
+      win.done = false;
+    });
+    await frame.addScriptTag({ path: bundle });
+    await frame.evaluate(
+      (parentTargetOrigin, parent) => {
+        const { record } = (window as unknown as RelayWindow).rrweb;
+        const stop = record({
+          recordCrossOriginIframes: true,
+          parentTargetOrigin,
+          plugins: [
+            {
+              name: 'fixture',
+              options: {},
+              observer(emit) {
+                emit({});
+                return () => {};
+              },
+            },
+          ],
+        });
+        if (stop) {
+          record.addCustomEvent('fixture', {});
+          document.body.append('fixture');
+        }
+        // A marker queued after mutation delivery lets us assert absence without a timeout.
+        setTimeout(() => window.parent.postMessage('done', parent), 0);
+      },
+      parentTargetOrigin,
+      new URL(page.url()).origin,
+    );
+    await page.waitForFunction(() => (window as unknown as RelayWindow).done);
+    return page.evaluate(() => {
+      const { received, emitted } = window as unknown as RelayWindow;
+      return { received, emitted };
+    });
+  }
+
+  const initialAndLater = [
+    EventType.Meta,
+    EventType.FullSnapshot,
+    EventType.Plugin,
+    EventType.Custom,
+    EventType.IncrementalSnapshot,
+  ];
+
+  it('relays only to the named parent and rechecks the child after navigation', async () => {
+    await collect([child]);
+    const result = await relay(parent);
+    expect(result.received).toEqual(initialAndLater);
+    expect(result.emitted).toEqual([
+      EventType.IncrementalSnapshot, // The parent attaches the child snapshot as a mutation.
+      EventType.Plugin,
+      EventType.Custom,
+      EventType.IncrementalSnapshot,
+    ]);
+    await frame.goto(`${other}/html/blank.html`);
+    await page.evaluate(() => {
+      (window as unknown as RelayWindow).emitted = [];
+    });
+    expect(await relay(parent)).toEqual({
+      received: initialAndLater,
+      emitted: [],
+    });
+  });
+
+  it('does not deliver to a different parent after navigation', async () => {
+    expect((await relay(parent)).received).toEqual(initialAndLater);
+    await loadParent(other);
+    expect((await relay(parent)).received).toEqual([]);
+  });
+
+  it('requires a known source even when the origin matches', async () => {
+    await collect([child], false); // Without DOM recording the iframe is not registered.
+    expect(await relay(parent)).toEqual({
+      received: initialAndLater,
+      emitted: [],
+    });
+  });
+
+  it('applies the list inside a same-origin iframe', async () => {
+    await frame.goto(`${parent}/html/blank.html`);
+    await frame.setContent(`<iframe src="${child}/html/blank.html"></iframe>`);
+    await frame.evaluate(() => {
+      window.onmessage = ({ data }) => {
+        if (data === 'done') (window.top as unknown as RelayWindow).done = true;
+      };
+    });
+    frame = frame.childFrames()[0];
+    await collect([other]);
+    expect((await relay(parent)).emitted).not.toContain(EventType.Custom);
+    await frame.goto(frame.url());
+    await collect([child]);
+    expect((await relay(parent)).emitted).toContain(EventType.Custom);
+  });
+
+  it.each(['*', 'null', '', 'data:,fixture', 'https://example.org/path'])(
+    'does not start the relay for invalid target %j',
+    async (target) => {
+      expect((await relay(target)).received).toEqual([]);
+    },
+  );
+
+  it('matches scheme and port exactly and ignores wildcard and opaque entries', async () => {
+    await collect([other, child.replace('http:', 'https:'), '*', 'null']);
+    expect(await relay(parent)).toEqual({
+      received: initialAndLater,
+      emitted: [],
+    });
+  });
+
+  it('accepts no relays after restarting with an empty list', async () => {
+    await collect([child]);
+    await collect([]);
+    expect(await relay(parent)).toEqual({
+      received: initialAndLater,
+      emitted: [],
+    });
+  });
+
+  it('preserves omitted options and warns once, not for every event', async () => {
+    const warnings: string[] = [];
+    page.on('console', (message) => {
+      if (message.text().includes('parentTargetOrigin'))
+        warnings.push(message.text());
+    });
+    await collect();
+    const result = await relay();
+    expect(result.received).toEqual(initialAndLater);
+    expect(result.emitted).toContain(EventType.Custom);
+    expect(warnings).toHaveLength(1);
+  });
+});
+
 describe('same origin iframes', function (this: ISuite) {
   vi.setConfig({ testTimeout: 100_000 });
 

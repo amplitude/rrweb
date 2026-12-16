@@ -1,38 +1,53 @@
 # Cross origin iframes
 
-By default browsers make it difficult to access the contents of an iframe that is hosted on a different domain. This is a security feature to prevent malicious sites from accessing sensitive information on other sites. It is possible to work around this security feature, but it is not recommended unless you [are very strict](https://stackoverflow.com/a/21629575) about allowing only the sites you trust to embed your website inside of an iframe.
-Since if you allow recording cross origin iframes, any malicious website can embed your website and as long as they have rrweb running they can record all the contents of your website.
+Cross-origin recording is off by default. To include a cooperating iframe,
+run rrweb on both pages and configure each direction independently. Only
+include origins you trust. Restrict embedding on the child page with the
+Content Security Policy `frame-ancestors` directive as well.
 
 ## How to record cross origin iframes
 
-Enable recording cross-origin iframes in your parent page:
+On the parent page (`https://app.example.com`), list the child origins:
 
 ```js
 rrweb.record({
-  emit(event) {}, // all events will be emitted here, including events from cross origin iframes
+  emit(event) {}, // Includes events from participating frames.
   recordCrossOriginIframes: true,
+  allowedChildOrigins: ['https://widget.example.com'],
 });
 ```
 
-Enable replaying cross-origin iframes in your child page:
+On every cross-origin child page, specify its immediate parent:
 
 ```js
 rrweb.record({
-  emit(event) {}, // this is required for rrweb, but the child page will not emit any events
+  emit(event) {}, // Used only if this page is itself the top-level page.
   recordCrossOriginIframes: true,
+  parentTargetOrigin: 'https://app.example.com',
+  allowedChildOrigins: [], // This widget expects no nested relays.
 });
 ```
 
 ## Considerations
 
-When cross origin iframe recording is turned on rrweb will check to see if it is being run in a top level window.
-If it isn't it'll send the events to the parent window via `postMessage`.
+Use exact HTTP(S) origins as serialized by `location.origin`, including any
+non-default port and no path, trailing slash or wildcard.
 
-If you don't have rrweb running in the top level window, the events will be lost when `recordCrossOriginIframes` is turned on.
+- `parentTargetOrigin` is one `postMessage` destination. The browser delivers
+  events only to a matching parent. An invalid target prevents the child
+  recorder from starting. If multiple parents are possible, establish one
+  trusted parent before starting. Scripts on that parent can see the messages.
+- `allowedChildOrigins` filters messages from known iframe windows by the
+  browser's origin on each message. Invalid entries are ignored. An empty list
+  accepts none. Same-origin frames are still recorded directly through the DOM.
+- A middle frame can set both options. Configure each hop: the outer page
+  sees the origin of its immediate sender, not the sender's children.
 
-If the top level window is a malicious website it can listen to the events and send them to a server of its choosing.
-
-Or if a malicious script is running in on your page they can listen in on `postMessage` and as communication between the child and parent window is not encrypted. And they can see the events.
+Omitting either option preserves the old behavior for that direction: any
+parent can receive events, or any known iframe can send them. Upgrade both
+pages before relying on these options. Integrations supporting multiple
+versions can check `rrweb.record.supportsIframeOrigins === true` before
+starting a configured relay.
 
 ## Options for injecting rrweb into cross origin iframes
 
@@ -74,6 +89,8 @@ async function injectRecording(frame) {
           window._captureEvent(event);
         },
         recordCrossOriginIframes: true,
+        parentTargetOrigin: 'https://example.com',
+        allowedChildOrigins: ['https://widget.example.com'],
       });
     })();
   }, code);
