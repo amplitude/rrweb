@@ -3,6 +3,14 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+## <small>2.1.9 (2026-12-16)</small>
+
+- fix(replay): copy fallback sheets for hosts in other documents ([eb17eff](https://github.com/amplitude/rrweb/commit/eb17eff))
+- fix(replay): give inline-adopted hosts per-window sheets and sync copies ([e211473](https://github.com/amplitude/rrweb/commit/e211473))
+- fix(replay): keep adopted stylesheet rules when the host is unresolved ([2800a8f](https://github.com/amplitude/rrweb/commit/2800a8f))
+- fix(snapshot): preserve named grid areas truncated by WebKit (#151) ([edd36f1](https://github.com/amplitude/rrweb/commit/edd36f1)), closes [#151](https://github.com/amplitude/rrweb/issues/151)
+- chore(ci): run release dry-run in a separate job (#149) ([549e84d](https://github.com/amplitude/rrweb/commit/549e84d)), closes [#149](https://github.com/amplitude/rrweb/issues/149)
+
 ## <small>2.1.8 (2026-11-25)</small>
 
 - fix(record): apply maskAttributeFn to nodes added after the full snapshot (#147) ([b7aefa0](https://github.com/amplitude/rrweb/commit/b7aefa0)), closes [#147](https://github.com/amplitude/rrweb/issues/147)

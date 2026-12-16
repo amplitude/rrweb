@@ -3,6 +3,10 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+## <small>2.1.9 (2026-12-16)</small>
+
+**Note:** Version bump only for package @amplitude/rrdom
+
 ## <small>2.1.7 (2026-11-19)</small>
 
 - fix(replay): keep CSS-in-JS styles intact when seeking ([ae8753f](https://github.com/amplitude/rrweb/commit/ae8753f))
