@@ -1866,6 +1866,35 @@ describe('diff algorithm for rrdom', () => {
   });
 
   describe('create or get a Node', () => {
+    it('retires the old subtree when a node moves between documents', () => {
+      const destination = document.implementation.createHTMLDocument();
+      const rrDocument = new RRDocument();
+      const tree: ElementType = {
+        tagName: 'div',
+        id: 1,
+        children: [{ tagName: 'span', id: 2 }],
+      };
+      const previous = createTree(tree, undefined, mirror) as Node;
+      document.body.appendChild(previous);
+      const virtual = createTree(tree, rrDocument) as RRNode;
+      const replacement = createOrGetNode(
+        virtual,
+        mirror,
+        rrDocument.mirror,
+        destination,
+      );
+      destination.body.appendChild(replacement);
+      diff(replacement, virtual, replayer, rrDocument.mirror);
+
+      expect(document.body.childNodes).toHaveLength(0);
+      expect(mirror.getId(previous)).toBe(-1);
+      expect(mirror.getId(previous.firstChild)).toBe(-1);
+      // Subsequent cleanup of the old tree must not evict the live nodes.
+      mirror.removeNodeFromMap(previous);
+      expect(mirror.getNode(1)).toBe(destination.body.firstChild);
+      expect(mirror.getNode(2)).toBe(destination.querySelector('span'));
+    });
+
     it('uses the supplied document even if another document has the same node ID', () => {
       const doc = document.implementation.createHTMLDocument();
       const rrDocument = new RRDocument();
@@ -1882,6 +1911,7 @@ describe('diff algorithm for rrdom', () => {
         expect(result).not.toBe(previous);
         expect(result.ownerDocument).toBe(doc);
         expect(mirror.getNode(id)).toBe(result);
+        expect(createOrGetNode(node, mirror, rrDocument.mirror)).toBe(result);
       });
     });
 

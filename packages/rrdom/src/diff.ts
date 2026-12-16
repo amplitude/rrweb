@@ -688,19 +688,21 @@ export function createOrGetNode(
   domMirror: NodeMirror,
   rrnodeMirror: Mirror,
   // Preserve the exported three-argument API. Replay always supplies a document.
-  doc: Document = document,
+  targetDoc?: Document,
 ): Node {
   const nodeId = rrnodeMirror.getId(rrNode);
   const sn = rrnodeMirror.getMeta(rrNode);
-  let node: Node | null = null;
-  // negative ids shouldn't be compared accross mirrors
-  if (nodeId > -1) node = domMirror.getNode(nodeId);
-  if (
-    node &&
-    (node === doc || node.ownerDocument === doc) &&
-    sameNodeType(node, rrNode)
-  )
-    return node;
+  // Negative ids are local to a mirror.
+  const previous = nodeId > -1 ? domMirror.getNode(nodeId) : null;
+  const crossDocument =
+    targetDoc &&
+    previous !== targetDoc &&
+    previous?.ownerDocument !== targetDoc;
+  if (previous && !crossDocument && sameNodeType(previous, rrNode))
+    return previous;
+
+  const doc = targetDoc ?? document;
+  let node: Node;
   switch (rrNode.RRNodeType) {
     case NodeType_2.Document:
       node = doc.implementation.createDocument(null, '', null);
@@ -731,6 +733,12 @@ export function createOrGetNode(
       break;
   }
 
+  if (previous?.ownerDocument && crossDocument) {
+    // A fresh node, unlike an adopted one, belongs to the target realm.
+    // Retire the original before publishing the replacement under its id.
+    previous.parentNode?.removeChild(previous);
+    domMirror.removeNodeFromMap(previous, true);
+  }
   if (sn) domMirror.add(node, { ...sn });
   try {
     createdNodeSet?.add(node);
