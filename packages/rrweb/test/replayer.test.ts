@@ -740,6 +740,7 @@ describe('replayer', function () {
               },
             ],
             attributes: [
+              { id: 5, attributes: { background: 'data:image/png;base64,' } },
               {
                 id: 100,
                 attributes: { OnBlur: '', href: 'javascript:', title: null },
@@ -790,6 +791,7 @@ describe('replayer', function () {
           );
           return {
             hostConstructions,
+            background: doc.body.getAttribute('background'),
             pendingCommentInFrame:
               mirror.getNode(104)?.ownerDocument === nested,
             correctDocument: nodes.every(
@@ -804,6 +806,7 @@ describe('replayer', function () {
       );
       expect(result).toEqual({
         hostConstructions: 0,
+        background: 'data:image/png;base64,',
         pendingCommentInFrame: true,
         correctDocument: true,
         connected: [true, false, true, false],

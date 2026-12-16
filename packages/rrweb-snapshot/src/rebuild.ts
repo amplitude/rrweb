@@ -178,6 +178,16 @@ export function isBlockedReplayAttribute(
   if (!/^data:/i.test(url)) return false;
   // Preserve inlined resources only in resource contexts. In particular an
   // SVG used as an image isn't equivalent to an SVG opened as a document.
+  if (/^background$/i.test(name)) return !/^data:image\//i.test(url);
+  if (
+    (/^object$/i.test(tagName) && /^data$/i.test(name)) ||
+    (/^embed$/i.test(tagName) && /^src$/i.test(name))
+  ) {
+    // Both elements can load documents, so only allow known raster formats.
+    return !/^data:image\/(?:apng|avif|bmp|gif|jpeg|png|webp|x-icon|vnd\.microsoft\.icon)[;,]/i.test(
+      url,
+    );
+  }
   if (/^(?:img|image|canvas|source|audio|video|input|track)$/i.test(tagName))
     return !/^data:(?:image\/|audio\/|video\/|text\/vtt[;,])/i.test(url);
   if (/^link$/i.test(tagName))

@@ -93,6 +93,30 @@ describe('rebuild', function () {
     _expect(frame.getAttribute('sandbox')).toBe('');
   });
 
+  it.each([
+    ['body', 'background', 'data:image/png;base64,', true],
+    ['table', 'background', 'data:image/jpeg;base64,', true],
+    ['td', 'background', 'data:image/gif;base64,', true],
+    ['object', 'data', 'data:image/png;base64,', true],
+    ['embed', 'src', 'data:image/webp;base64,', true],
+    ['object', 'data', 'data:image/svg+xml,', false],
+    ['embed', 'src', 'data:image/svg+xml,', false],
+    ['object', 'data', 'data:text/html,', false],
+    ['embed', 'src', 'data:text/html,', false],
+  ])('checks %s.%s for %s', (tagName, name, url, allowed) => {
+    const node = buildNodeWithSN(
+      {
+        id: 1,
+        tagName,
+        type: NodeType.Element,
+        attributes: { [name]: url },
+        childNodes: [],
+      },
+      { doc: document, mirror, cache, hackCss: false },
+    ) as Element;
+    _expect(node.getAttribute(name)).toBe(allowed ? url : null);
+  });
+
   describe('rr_dataURL', function () {
     it('should rebuild dataURL', function () {
       const dataURI =
