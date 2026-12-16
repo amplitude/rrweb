@@ -13,6 +13,9 @@ import {
 import { SeekCache } from './seek-cache';
 import {
   RRDocument,
+  RRElement,
+  RRIFrameElement,
+  Mirror as RRDOMMirror,
   createOrGetNode,
   buildFromNode,
   buildFromDom,
@@ -21,13 +24,10 @@ import {
 } from '@amplitude/rrdom';
 import type {
   RRNode,
-  RRElement,
   RRStyleElement,
-  RRIFrameElement,
   RRMediaElement,
   RRCanvasElement,
   ReplayerHandler,
-  Mirror as RRDOMMirror,
 } from '@amplitude/rrdom';
 import * as mittProxy from 'mitt';
 import { polyfill as smoothscrollPolyfill } from './smoothscroll';
@@ -39,7 +39,7 @@ import {
   type SpeedMachineState,
 } from './machine';
 import { buildCheckpointIndex } from './checkpoint-index';
-import type { playerConfig, missingNodeMap } from '../types';
+import type { playerConfig, missingNode, missingNodeMap } from '../types';
 import {
   NodeType,
   EventType,
@@ -112,6 +112,19 @@ function getParentDocument(parent: Node | RRNode | null) {
   return parent?.nodeType === Node.DOCUMENT_NODE
     ? parent
     : parent?.ownerDocument;
+}
+
+// Retain only the pending subtree, not the whole virtual document.
+function copyVirtualMetadata(node: RRNode, from: RRDOMMirror, to: RRDOMMirror) {
+  const meta = from.getMeta(node);
+  if (meta) to.add(node, meta);
+  for (const child of node.childNodes) copyVirtualMetadata(child, from, to);
+  if (node instanceof RRIFrameElement) {
+    copyVirtualMetadata(node.contentDocument, from, to);
+  }
+  if (node instanceof RRElement && node.shadowRoot) {
+    copyVirtualMetadata(node.shadowRoot, from, to);
+  }
 }
 
 const defaultMouseTailConfig = {
@@ -215,6 +228,33 @@ export class Replayer {
     adoptedStyleSheets: serializedAdoptedStyleSheet[];
   }[] = [];
 
+  private readonly replayerHandler: ReplayerHandler = {
+    mirror: this.mirror,
+    applyCanvas: (event, mutation, target) => {
+      void canvasMutation({
+        event,
+        mutation,
+        target,
+        imageMap: this.imageMap,
+        canvasEventMap: this.canvasEventMap,
+        errorHandler: this.warnCanvasMutationFailed.bind(this),
+      });
+    },
+    applyInput: this.applyInput.bind(this),
+    applyScroll: this.applyScroll.bind(this),
+    applyStyleSheetMutation: (data, styleSheet) => {
+      if (data.source === IncrementalSource.StyleSheetRule)
+        this.applyStyleSheetRule(data, styleSheet);
+      else if (data.source === IncrementalSource.StyleDeclaration)
+        this.applyStyleDeclaration(data, styleSheet);
+    },
+    afterAppend: (node, id) => {
+      for (const plugin of this.config.plugins || []) {
+        if (plugin.onBuild) plugin.onBuild(node, { id, replayer: this });
+      }
+    },
+  };
+
   constructor(
     events: Array<eventWithTime | string>,
     config?: Partial<playerConfig>,
@@ -263,39 +303,6 @@ export class Replayer {
     this.emitter.on(ReplayerEvents.Flush, () => {
       if (this.usingVirtualDom) {
         const replayDoc = this.iframe.contentDocument;
-        const replayerHandler: ReplayerHandler = {
-          mirror: this.mirror,
-          applyCanvas: (
-            canvasEvent: canvasEventWithTime,
-            canvasMutationData: canvasMutationData,
-            target: HTMLCanvasElement,
-          ) => {
-            void canvasMutation({
-              event: canvasEvent,
-              mutation: canvasMutationData,
-              target,
-              imageMap: this.imageMap,
-              canvasEventMap: this.canvasEventMap,
-              errorHandler: this.warnCanvasMutationFailed.bind(this),
-            });
-          },
-          applyInput: this.applyInput.bind(this),
-          applyScroll: this.applyScroll.bind(this),
-          applyStyleSheetMutation: (
-            data: styleDeclarationData | styleSheetRuleData,
-            styleSheet: CSSStyleSheet,
-          ) => {
-            if (data.source === IncrementalSource.StyleSheetRule)
-              this.applyStyleSheetRule(data, styleSheet);
-            else if (data.source === IncrementalSource.StyleDeclaration)
-              this.applyStyleDeclaration(data, styleSheet);
-          },
-          afterAppend: (node: Node, id: number) => {
-            for (const plugin of this.config.plugins || []) {
-              if (plugin.onBuild) plugin.onBuild(node, { id, replayer: this });
-            }
-          },
-        };
         // A detached iframe has no target for reconciliation, but we still
         // need to reset virtual playback and drain the queues below.
         if (replayDoc) {
@@ -303,41 +310,36 @@ export class Replayer {
             diff(
               replayDoc,
               this.virtualDom,
-              replayerHandler,
+              this.replayerHandler,
               this.virtualDom.mirror,
             );
           } catch (e) {
             console.warn(e);
           }
+        }
 
-          // Convert detached nodes before destroying their virtual mirror.
-          for (const key in this.legacy_missingNodeRetryMap) {
-            try {
-              const value = this.legacy_missingNodeRetryMap[key];
-              if (!isVirtualNode(value.node)) continue;
-              const { rootId } = value.mutation.node;
-              const doc = rootId
-                ? this.mirror.getNode(rootId)
-                : getParentDocument(
-                    this.mirror.getNode(value.mutation.parentId),
-                  );
-              if (doc?.nodeType !== Node.DOCUMENT_NODE) continue;
-              const realNode = createOrGetNode(
+        // A pending node may outlive its parent or frame. Preserve its ids
+        // until a later sibling provides a real insertion document.
+        for (const key in this.legacy_missingNodeRetryMap) {
+          const value = this.legacy_missingNodeRetryMap[key];
+          if (!isVirtualNode(value.node)) continue;
+          try {
+            const { rootId } = value.mutation.node;
+            const doc = rootId
+              ? this.mirror.getNode(rootId)
+              : getParentDocument(this.mirror.getNode(value.mutation.parentId));
+            if (replayDoc && doc?.nodeType === Node.DOCUMENT_NODE) {
+              this.legacy_materializeNode(value, doc as Document);
+            } else {
+              value.virtualMirror = new RRDOMMirror();
+              copyVirtualMetadata(
                 value.node,
-                this.mirror,
                 this.virtualDom.mirror,
-                doc as Document,
+                value.virtualMirror,
               );
-              diff(
-                realNode,
-                value.node,
-                replayerHandler,
-                this.virtualDom.mirror,
-              );
-              value.node = realNode;
-            } catch (error) {
-              this.warn(error);
             }
+          } catch (error) {
+            this.warn(error);
           }
         }
 
@@ -1754,7 +1756,14 @@ export class Replayer {
             // A frame without a document at the last flush still has a virtual
             // pending node. Re-register it after the virtual mirror was reset.
             if (isVirtualNode(value.node)) {
-              this.virtualDom.mirror.add(value.node, value.mutation.node);
+              if (value.virtualMirror) {
+                copyVirtualMetadata(
+                  value.node,
+                  value.virtualMirror,
+                  this.virtualDom.mirror,
+                );
+                delete value.virtualMirror;
+              }
               continue;
             }
             const virtualNode = buildFromNode(
@@ -1842,6 +1851,7 @@ export class Replayer {
         mutation.nextId !== null &&
         mutation.nextId !== undefined &&
         mutation.nextId !== -1 &&
+        !legacy_missingNodeMap[mutation.nextId] &&
         !next
       ) {
         return true;
@@ -2736,6 +2746,15 @@ export class Replayer {
     return copies ? [sheet, ...copies.values()] : [sheet];
   }
 
+  private legacy_materializeNode(value: missingNode, doc: Document) {
+    if (!isVirtualNode(value.node)) return;
+    const mirror = value.virtualMirror ?? this.virtualDom.mirror;
+    const node = createOrGetNode(value.node, this.mirror, mirror, doc);
+    diff(node, value.node, this.replayerHandler, mirror);
+    value.node = node;
+    delete value.virtualMirror;
+  }
+
   private legacy_resolveMissingNode(
     map: missingNodeMap,
     parent: Node | RRNode,
@@ -2745,30 +2764,23 @@ export class Replayer {
     const { previousId, nextId } = targetMutation;
     const previousInMap = previousId && map[previousId];
     const nextInMap = nextId && map[nextId];
-    if (
-      previousInMap &&
-      this.usingVirtualDom === isVirtualNode(previousInMap.node)
-    ) {
-      const { node, mutation } = previousInMap;
-      parent.insertBefore(node as Node & RRNode, target as Node & RRNode);
+    const insert = (value: missingNode, reference: Node | RRNode | null) => {
+      if (!this.usingVirtualDom && isVirtualNode(value.node)) {
+        const doc = getParentDocument(parent);
+        if (!doc) return;
+        this.legacy_materializeNode(value, doc as Document);
+      }
+      const { node, mutation } = value;
+      if (this.usingVirtualDom !== isVirtualNode(node)) return;
+      parent.insertBefore(node as Node & RRNode, reference as Node & RRNode);
       delete map[mutation.node.id];
       delete this.legacy_missingNodeRetryMap[mutation.node.id];
       if (mutation.previousId || mutation.nextId) {
         this.legacy_resolveMissingNode(map, parent, node, mutation);
       }
-    }
-    if (nextInMap && this.usingVirtualDom === isVirtualNode(nextInMap.node)) {
-      const { node, mutation } = nextInMap;
-      parent.insertBefore(
-        node as Node & RRNode,
-        target.nextSibling as Node & RRNode,
-      );
-      delete map[mutation.node.id];
-      delete this.legacy_missingNodeRetryMap[mutation.node.id];
-      if (mutation.previousId || mutation.nextId) {
-        this.legacy_resolveMissingNode(map, parent, node, mutation);
-      }
-    }
+    };
+    if (previousInMap) insert(previousInMap, target);
+    if (nextInMap) insert(nextInMap, target.nextSibling);
   }
 
   private moveAndHover(

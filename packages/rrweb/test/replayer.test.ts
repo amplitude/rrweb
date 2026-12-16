@@ -812,6 +812,108 @@ describe('replayer', function () {
     },
   );
 
+  it.each(['real', 'virtual'])(
+    'resolves pending siblings after their parent returns in %s playback',
+    async (mode) => {
+      const start = iframeEvents[0].timestamp;
+      const mutation = {
+        source: IncrementalSource.Mutation as const,
+        texts: [],
+        attributes: [],
+        removes: [],
+      };
+      const element = (id: number) => ({
+        id,
+        type: NodeType.Element as const,
+        tagName: 'div',
+        attributes: {},
+        childNodes: [],
+      });
+      const recording: eventWithTime[] = [
+        ...iframeEvents.slice(0, 6),
+        {
+          type: EventType.IncrementalSnapshot,
+          timestamp: start + 600,
+          data: {
+            ...mutation,
+            adds: [
+              { parentId: 12, nextId: -1, node: element(100) },
+              {
+                parentId: 12,
+                previousId: -1,
+                nextId: null,
+                node: element(101),
+              },
+              {
+                parentId: 100,
+                nextId: null,
+                node: {
+                  type: NodeType.Text,
+                  id: 102,
+                  textContent: 'child',
+                },
+              },
+            ],
+            attributes: [{ id: 101, attributes: { title: 'updated' } }],
+          },
+        },
+        {
+          type: EventType.IncrementalSnapshot,
+          timestamp: start + 650,
+          data: {
+            ...mutation,
+            adds: [],
+            removes: [{ parentId: 11, id: 12 }],
+          },
+        },
+        iframeEvents[6],
+      ];
+      const restore = {
+        ...mutation,
+        adds: [
+          { parentId: 11, nextId: null, node: element(12) },
+          {
+            parentId: 12,
+            previousId: 100,
+            nextId: 101,
+            node: element(103),
+          },
+        ],
+      };
+      const result = await page.evaluate(
+        (events, restore, isSync) => {
+          const { Replayer, ReplayerEvents } = (window as IWindow).rrweb;
+          const player = new Replayer(events);
+          player.pause(700);
+          const mirror = player.getMirror();
+          const missingAtFlush = !mirror.getNode(12);
+          player['applyMutation'](restore, isSync);
+          if (isSync) player['emitter'].emit(ReplayerEvents.Flush);
+          const parent = mirror.getNode(12)!;
+          return {
+            missingAtFlush,
+            order: Array.from(parent.childNodes, (node) => mirror.getId(node)),
+            child: mirror.getNode(102)?.textContent,
+            title: (mirror.getNode(101) as HTMLElement)?.title,
+            inFrame: mirror.getNode(100)?.ownerDocument === mirror.getNode(7),
+            pending: Object.keys(player['legacy_missingNodeRetryMap']),
+          };
+        },
+        recording,
+        restore,
+        mode === 'virtual',
+      );
+      expect(result).toEqual({
+        missingAtFlush: true,
+        order: [100, 103, 101],
+        child: 'child',
+        title: 'updated',
+        inFrame: true,
+        pending: [],
+      });
+    },
+  );
+
   it('resets virtual playback and drains styles if the iframe detaches before flush', async () => {
     const recording: eventWithTime[] = [
       ...iframeEvents.slice(0, 5),
