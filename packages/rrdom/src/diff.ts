@@ -735,9 +735,9 @@ export function createOrGetNode(
 
   if (previous?.ownerDocument && crossDocument) {
     // A fresh node, unlike an adopted one, belongs to the target realm.
-    // Retire the original before publishing the replacement under its id.
-    previous.parentNode?.removeChild(previous);
+    // Retire nested documents before detaching their iframes clears them.
     domMirror.removeNodeFromMap(previous, true);
+    previous.parentNode?.removeChild(previous);
   }
   if (sn) domMirror.add(node, { ...sn });
   try {

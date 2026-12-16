@@ -1866,6 +1866,39 @@ describe('diff algorithm for rrdom', () => {
   });
 
   describe('create or get a Node', () => {
+    it('retires shadow and iframe descendants before detaching the old subtree', () => {
+      const host = document.createElement('div');
+      document.body.appendChild(host);
+      const shadow = host.attachShadow({ mode: 'open' });
+      const child = shadow.appendChild(document.createElement('span'));
+      const frame = host.appendChild(document.createElement('iframe'));
+      const frameDoc = frame.contentDocument!;
+      const nested = frameDoc.body.appendChild(frameDoc.createElement('p'));
+      mirror.add(host, elementSn);
+      const rrDocument = new RRDocument();
+      buildFromDom(document, mirror, rrDocument);
+      const descendants = [shadow, child, frame, frameDoc, nested].map(
+        (node) => {
+          const id = mirror.getId(node);
+          expect(mirror.getNode(id)).toBe(node);
+          return { node, id };
+        },
+      );
+
+      const replacement = createOrGetNode(
+        rrDocument.mirror.getNode(elementSn.id)!,
+        mirror,
+        rrDocument.mirror,
+        document.implementation.createHTMLDocument(),
+      );
+
+      expect(mirror.getNode(elementSn.id)).toBe(replacement);
+      for (const { node, id } of descendants) {
+        expect(mirror.getNode(id)).toBeNull();
+        expect(mirror.getId(node)).toBe(-1);
+      }
+    });
+
     it('retires the old subtree when a node moves between documents', () => {
       const destination = document.implementation.createHTMLDocument();
       const rrDocument = new RRDocument();

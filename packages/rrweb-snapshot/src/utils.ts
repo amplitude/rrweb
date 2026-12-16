@@ -262,7 +262,19 @@ export class Mirror implements IMirror<Node> {
   removeNodeFromMap(n: Node, forgetMetadata = false) {
     const id = this.getId(n);
     if (this.idNodeMap.get(id) === n) this.idNodeMap.delete(id);
-    if (forgetMetadata) this.nodeMetaMap.delete(n);
+    if (forgetMetadata) {
+      this.nodeMetaMap.delete(n);
+      // These roots are not in childNodes. Only traverse them for permanent
+      // replacement, not when recording a removal followed by reinsertion.
+      if (isElement(n)) {
+        const shadow = dom.shadowRoot(n);
+        if (shadow) this.removeNodeFromMap(shadow, true);
+        if (n.localName === 'iframe') {
+          const doc = (n as HTMLIFrameElement).contentDocument;
+          if (doc) this.removeNodeFromMap(doc, true);
+        }
+      }
+    }
 
     if (n.childNodes) {
       n.childNodes.forEach((childNode) =>
