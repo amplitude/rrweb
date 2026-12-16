@@ -1337,8 +1337,10 @@ describe('diff algorithm for rrdom', () => {
       `);
     }
 
-    it('restores CSSOM before applying queued mutations to cross-document replacements', async () => {
-      const result = await evaluateStyles(`
+    it.each(['connected', 'deferred'])(
+      'restores CSSOM before applying queued mutations to %s cross-document replacements',
+      async (mode) => {
+        const result = await evaluateStyles(`
         const host = document.body.appendChild(document.createElement('div'));
         const light = host.appendChild(document.createElement('style'));
         const changed = host.appendChild(document.createElement('style'));
@@ -1361,12 +1363,19 @@ describe('diff algorithm for rrdom', () => {
         virtual.mirror.getNode(4).firstChild.data = '.changed { color: green; }';
 
         const frame = document.body.appendChild(document.createElement('iframe'));
-        const destination = frame.contentDocument.body;
-        rrdom.diff(destination, body, {
+        const deferred = ${mode === 'deferred'};
+        const destination = deferred ? frame.contentDocument.createElement('body') : frame.contentDocument.body;
+        const replayer = {
           mirror,
           applyStyleSheetMutation: (_, sheet) =>
             sheet.insertRule('.queued { color: green; }', sheet.cssRules.length),
-        }, virtual.mirror);
+        };
+        rrdom.diff(destination, body, replayer, virtual.mirror);
+        if (deferred) {
+          frame.contentDocument.body.replaceWith(destination);
+          rrdom.applyDeferredStyles(destination, replayer);
+          rrdom.applyDeferredStyles(destination, replayer);
+        }
         const replacement = destination.firstChild;
         const selectors = (style) => Array.from(style.sheet.cssRules, r => r.selectorText);
         ({
@@ -1376,13 +1385,14 @@ describe('diff algorithm for rrdom', () => {
           shadow: selectors(replacement.shadowRoot.firstChild),
         });
       `);
-      expect(result).toEqual({
-        replaced: true,
-        light: [],
-        changed: ['.changed'],
-        shadow: ['.original', '.added', '.queued'],
-      });
-    });
+        expect(result).toEqual({
+          replaced: true,
+          light: [],
+          changed: ['.changed'],
+          shadow: ['.original', '.added', '.queued'],
+        });
+      },
+    );
 
     it('keeps CSSOM-only rules inside the shadow tree of a moved host', async () => {
       const result = await moveAndReadRules(

@@ -17,7 +17,9 @@ import {
   RRIFrameElement,
   Mirror as RRDOMMirror,
   createOrGetNode,
-  buildFromNode,
+  applyDeferredStyles,
+  deferStyleMutation,
+  buildFromSubtree,
   buildFromDom,
   diff,
   getDefaultSN,
@@ -1766,10 +1768,10 @@ export class Replayer {
               }
               continue;
             }
-            const virtualNode = buildFromNode(
+            const virtualNode = buildFromSubtree(
               value.node,
-              this.virtualDom,
               this.mirror,
+              this.virtualDom,
             );
             if (virtualNode) value.node = virtualNode;
           } catch (error) {
@@ -2407,9 +2409,12 @@ export class Replayer {
   ) {
     let styleSheet: CSSStyleSheet | null = null;
     if (data.styleId) styleSheet = this.styleMirror.getStyle(data.styleId);
-    else if (data.id)
-      styleSheet =
-        (this.mirror.getNode(data.id) as HTMLStyleElement)?.sheet || null;
+    else if (data.id) {
+      const target = this.mirror.getNode(data.id) as HTMLStyleElement | null;
+      if (target?.localName === 'style' && !target.isConnected)
+        return deferStyleMutation(target, data);
+      styleSheet = target?.sheet || null;
+    }
     if (!styleSheet) return;
     for (const sheet of this.sheetAndCopies(styleSheet)) {
       if (data.source === IncrementalSource.StyleSheetRule)
@@ -2773,6 +2778,7 @@ export class Replayer {
       const { node, mutation } = value;
       if (this.usingVirtualDom !== isVirtualNode(node)) return;
       parent.insertBefore(node as Node & RRNode, reference as Node & RRNode);
+      if (!isVirtualNode(node)) applyDeferredStyles(node, this.replayerHandler);
       delete map[mutation.node.id];
       delete this.legacy_missingNodeRetryMap[mutation.node.id];
       if (mutation.previousId || mutation.nextId) {

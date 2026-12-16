@@ -917,6 +917,120 @@ describe('replayer', function () {
     },
   );
 
+  it.each(['real', 'virtual', 'direct'])(
+    'applies deferred stylesheet rules once when a pending subtree attaches during %s playback',
+    async (mode) => {
+      const start = iframeEvents[0].timestamp;
+      const mutation = {
+        source: IncrementalSource.Mutation as const,
+        texts: [],
+        attributes: [],
+        removes: [],
+      };
+      const element = (id: number, tagName: string) => ({
+        type: NodeType.Element as const,
+        id,
+        tagName,
+        attributes: {},
+        childNodes: [],
+      });
+      const recording: eventWithTime[] = [
+        ...iframeEvents.slice(0, 4),
+        {
+          type: EventType.IncrementalSnapshot,
+          timestamp: start + 300,
+          data: {
+            ...mutation,
+            adds: [
+              { parentId: 5, nextId: -1, node: element(100, 'div') },
+              { parentId: 100, nextId: null, node: element(101, 'style') },
+              {
+                parentId: 101,
+                nextId: null,
+                node: {
+                  type: NodeType.Text,
+                  id: 102,
+                  textContent: '.original { color: red; }',
+                },
+              },
+            ],
+          },
+        },
+        {
+          type: EventType.IncrementalSnapshot,
+          timestamp: start + 350,
+          data: {
+            source: IncrementalSource.StyleSheetRule,
+            id: 101,
+            adds: [{ rule: '.recorded { color: blue; }', index: 1 }],
+          },
+        },
+        {
+          type: EventType.IncrementalSnapshot,
+          timestamp: start + 450,
+          data: {
+            source: IncrementalSource.StyleSheetRule,
+            id: 101,
+            removes: [{ index: 0 }],
+          },
+        },
+        {
+          type: EventType.IncrementalSnapshot,
+          timestamp: start + 500,
+          data: {
+            ...mutation,
+            adds: [
+              {
+                parentId: 5,
+                previousId: 100,
+                nextId: null,
+                node: element(103, 'span'),
+              },
+            ],
+          },
+        },
+        iframeEvents[6],
+      ];
+      const result = await page.evaluate(
+        async (recording, mode) => {
+          const { Replayer, ReplayerEvents } = (window as IWindow).rrweb;
+          const player = new Replayer(recording, {
+            useVirtualDom: mode !== 'direct',
+          });
+          const mirror = player.getMirror();
+          player.pause(400);
+          const style = mirror.getNode(101) as HTMLStyleElement;
+          const pending = !style.isConnected && !style.sheet;
+          if (mode === 'virtual') player.pause(550);
+          else {
+            await new Promise<void>((resolve) => {
+              player.on(ReplayerEvents.EventCast, () => {
+                if (mirror.getNode(103)) resolve();
+              });
+              player.play(400);
+            });
+            player.pause();
+          }
+          return {
+            pending,
+            connected: style.isConnected,
+            rules: Array.from(
+              style.sheet?.cssRules ?? [],
+              (rule) => rule.cssText,
+            ),
+          };
+        },
+        recording,
+        mode,
+      );
+      expect(result).toEqual({
+        pending: true,
+        connected: true,
+        rules: ['.recorded { color: blue; }'],
+      });
+    },
+  );
+
   it('resets virtual playback and drains styles if the iframe detaches before flush', async () => {
     const recording: eventWithTime[] = [
       ...iframeEvents.slice(0, 5),

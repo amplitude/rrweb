@@ -297,18 +297,26 @@ function diffAfterUpdatingChildren(
         }
         // Props of style elements have to be updated after all children are updated. Otherwise the props can be overwritten by textContent.
         case 'STYLE': {
-          // A replacement's text has now been parsed. Restore its previous
-          // CSSOM before applying any mutations queued during this seek.
-          const saved = replacementStyleRules.get(newTree);
-          if (saved) {
-            replacementStyleRules.delete(newTree);
-            restoreStyleRules(oldElement as StyleElement, saved);
+          const replacement = replacementStyleRules.get(newTree);
+          if (replacement) replacementStyleRules.delete(newTree);
+          const style = oldElement as StyleElement;
+          const saved =
+            replacement && replacement.text === style.textContent
+              ? replacement.rules
+              : undefined;
+          const mutations = (newTree as RRStyleElement).rules;
+          if (!style.isConnected) {
+            // A pending sibling has no sheet yet. Its real node survives
+            // the virtual mirror reset, so keep the work there until insertion.
+            if (saved || mutations.length)
+              deferredStyleRules.set(style, {
+                text: style.textContent,
+                saved,
+                mutations,
+              });
+            break;
           }
-          const styleSheet = (oldElement as HTMLStyleElement).sheet;
-          styleSheet &&
-            (newTree as RRStyleElement).rules.forEach((data) =>
-              replayer.applyStyleSheetMutation(data, styleSheet),
-            );
+          applyStyleRules(style, replayer, mutations, saved);
           break;
         }
         case 'DIALOG': {
@@ -603,7 +611,10 @@ export const nodesBuiltFromDom = new WeakSet<IRRNode>();
 
 // The original and replacement are different DOM nodes, but share the same
 // virtual style node. Never transfer rules to a recorded remove-and-add.
-const replacementStyleRules = new WeakMap<IRRNode, string[]>();
+const replacementStyleRules = new WeakMap<
+  IRRNode,
+  { text: string | null; rules: string[] }
+>();
 
 /**
  * Inserts or moves `node` under `parent`, keeping the CSSOM of any <style> elements it carries.
@@ -634,12 +645,75 @@ function insertPreservingCSSOM(
 // <style> in HTML and in SVG both expose their CSSOM through `sheet`.
 type StyleElement = HTMLStyleElement | SVGStyleElement;
 
-function collectStyleRules(
-  node: Node,
-  domMirror: NodeMirror,
-  rrnodeMirror: Mirror,
-  includeFrames = false,
+const deferredStyleRules = new WeakMap<
+  StyleElement,
+  {
+    text: string | null;
+    saved?: string[];
+    mutations: RRStyleElement['rules'];
+  }
+>();
+
+function takeDeferredStyle(style: StyleElement) {
+  const pending = deferredStyleRules.get(style);
+  if (!pending) return;
+  deferredStyleRules.delete(style);
+  // Replacing style text discards earlier CSSOM edits.
+  if (style.textContent === pending.text) return pending;
+}
+
+export function deferStyleMutation(
+  style: StyleElement,
+  data: styleSheetRuleData | styleDeclarationData,
 ) {
+  const pending = takeDeferredStyle(style) ?? {
+    text: style.textContent,
+    mutations: [],
+  };
+  pending.mutations.push(data);
+  deferredStyleRules.set(style, pending);
+}
+
+// A second seek can virtualize a still-pending subtree before it is attached.
+export function resumeDeferredStyle(
+  style: StyleElement,
+  virtual: RRStyleElement,
+) {
+  const pending = takeDeferredStyle(style);
+  if (!pending) return;
+  if (pending.saved)
+    replacementStyleRules.set(virtual, {
+      text: pending.text,
+      rules: pending.saved,
+    });
+  virtual.rules = pending.mutations;
+}
+
+function applyStyleRules(
+  style: StyleElement,
+  replayer: ReplayerHandler,
+  mutations: RRStyleElement['rules'],
+  saved?: string[],
+) {
+  const sheet = style.sheet;
+  if (!sheet) return;
+  // Restore the original CSSOM before applying any queued edits to it.
+  if (saved) restoreStyleRules(style, saved);
+  for (const data of mutations) replayer.applyStyleSheetMutation(data, sheet);
+}
+
+export function applyDeferredStyles(node: Node, replayer: ReplayerHandler) {
+  for (const style of collectStyleElements(node, true)) {
+    const pending = takeDeferredStyle(style);
+    if (pending)
+      applyStyleRules(style, replayer, pending.mutations, pending.saved);
+  }
+}
+
+function collectStyleElements(
+  node: Node,
+  includeFrames: boolean,
+): StyleElement[] {
   if (!node.isConnected) return [];
   const root =
     node.nodeType === node.DOCUMENT_NODE
@@ -664,6 +738,16 @@ function collectStyleRules(
     for (const child of Array.from(element.children)) collect(child);
   };
   collect(root as Element);
+  return styleElements;
+}
+
+function collectStyleRules(
+  node: Node,
+  domMirror: NodeMirror,
+  rrnodeMirror: Mirror,
+  includeFrames = false,
+) {
+  const styleElements = collectStyleElements(node, includeFrames);
   const saved: {
     styleElement: StyleElement;
     virtualStyle: IRRNode;
@@ -768,9 +852,10 @@ export function createOrGetNode(
       rrnodeMirror,
       true,
     )) {
-      // Changed text should re-parse normally, as it does on a same-document move.
-      if (styleElement.textContent === virtualStyle.textContent)
-        replacementStyleRules.set(virtualStyle, rules);
+      replacementStyleRules.set(virtualStyle, {
+        text: styleElement.textContent,
+        rules,
+      });
     }
     // A fresh node, unlike an adopted one, belongs to the target realm.
     // Retire nested documents before detaching their iframes clears them.
