@@ -22,7 +22,9 @@ type BypassOptions = Omit<
 };
 
 export class ShadowDomManager {
-  private shadowDoms = new WeakSet<ShadowRoot>();
+  private shadowDoms = new WeakMap<ShadowRoot, 'observing' | 'needsStyles'>();
+  // Keep only mirror IDs, never references to blocked trees.
+  private pendingHosts = new Set<number>();
   private mutationCb: mutationCallBack;
   private scrollCb: scrollCallback;
   private bypassOptions: BypassOptions;
@@ -52,15 +54,69 @@ export class ShadowDomManager {
   /** Shared by full snapshots, added hosts and late attachShadow calls. */
   public observeShadowRoot(host: Node, doc: Document) {
     const shadowRoot = dom.shadowRoot(host);
-    if (!shadowRoot || this.shadowDoms.has(shadowRoot)) return;
-    if (!isNativeShadowDom(shadowRoot)) return;
+    if (!shadowRoot || !isNativeShadowDom(shadowRoot)) return;
+    const state = this.shadowDoms.get(shadowRoot);
+    if (state === 'observing') return;
     const { blockClass, blockSelector } = this.bypassOptions;
-    if (isBlocked(host, blockClass, blockSelector, true)) return;
-    this.addShadowRoot(shadowRoot, doc);
+    if (isBlocked(host, blockClass, blockSelector, true)) {
+      this.deferHost(host);
+      return;
+    }
+    const resumed = this.pendingHosts.delete(this.mirror.getId(host));
+    this.shadowDoms.set(shadowRoot, 'observing');
+    if (!state) this.addShadowRoot(shadowRoot, doc);
+    if (resumed || state === 'needsStyles') {
+      // Subscribe to future changes only; don't backfill the blocked interval.
+      this.observeStyles(shadowRoot);
+      return;
+    }
+
+    // Wait for the snapshot or host addition before emitting initial styles.
+    const timer = setTimeout(() => {
+      if (isBlocked(host, blockClass, blockSelector, true)) {
+        this.shadowDoms.set(shadowRoot, 'needsStyles');
+        this.deferHost(host);
+        return;
+      }
+      if (shadowRoot.adoptedStyleSheets?.length)
+        this.bypassOptions.stylesheetManager.adoptStyleSheets(
+          shadowRoot.adoptedStyleSheets,
+          this.mirror.getId(host),
+        );
+      this.observeStyles(shadowRoot);
+    }, 0);
+    this.restoreHandlers.push(() => clearTimeout(timer));
+  }
+
+  private deferHost(host: Node) {
+    const id = this.mirror.getId(host);
+    // Unserialized hosts will be checked when they enter the mirror.
+    if (id >= 0) this.pendingHosts.add(id);
+  }
+
+  public retryPendingHosts(mutations: MutationRecord[]) {
+    if (!this.pendingHosts.size) return;
+    const { blockSelector } = this.bypassOptions;
+    if (
+      !mutations.some(
+        (m) =>
+          m.type === 'childList' ||
+          (m.type === 'attributes' &&
+            (blockSelector || m.attributeName === 'class')),
+      )
+    )
+      return;
+    for (const id of this.pendingHosts) {
+      const host = this.mirror.getNode(id);
+      if (!host?.ownerDocument || !inDom(host)) {
+        this.pendingHosts.delete(id);
+        continue;
+      }
+      this.observeShadowRoot(host, host.ownerDocument);
+    }
   }
 
   private addShadowRoot(shadowRoot: ShadowRoot, doc: Document) {
-    this.shadowDoms.add(shadowRoot);
     const observer = initMutationObserver(
       {
         ...this.bypassOptions,
@@ -82,29 +138,16 @@ export class ShadowDomManager {
         mirror: this.mirror,
       }),
     );
-    // Defer observer setup to avoid adoptedStyleSheet events being created
-    // before the full snapshot is created or attachShadow action is recorded.
-    setTimeout(() => {
-      const { blockClass, blockSelector } = this.bypassOptions;
-      if (isBlocked(shadowRoot, blockClass, blockSelector, true)) return;
-      if (
-        shadowRoot.adoptedStyleSheets &&
-        shadowRoot.adoptedStyleSheets.length > 0
-      )
-        this.bypassOptions.stylesheetManager.adoptStyleSheets(
-          shadowRoot.adoptedStyleSheets,
-          this.mirror.getId(dom.host(shadowRoot)),
-        );
-      this.restoreHandlers.push(
-        initAdoptedStyleSheetObserver(
-          {
-            mirror: this.mirror,
-            stylesheetManager: this.bypassOptions.stylesheetManager,
-          },
-          shadowRoot,
-        ),
-      );
-    }, 0);
+  }
+
+  private observeStyles(shadowRoot: ShadowRoot) {
+    const { blockClass, blockSelector, stylesheetManager } = this.bypassOptions;
+    this.restoreHandlers.push(
+      initAdoptedStyleSheetObserver(
+        { mirror: this.mirror, stylesheetManager, blockClass, blockSelector },
+        shadowRoot,
+      ),
+    );
   }
 
   /**
@@ -161,6 +204,7 @@ export class ShadowDomManager {
       }
     });
     this.restoreHandlers = [];
-    this.shadowDoms = new WeakSet();
+    this.pendingHosts.clear();
+    this.shadowDoms = new WeakMap();
   }
 }

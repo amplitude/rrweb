@@ -300,6 +300,60 @@ describe('record', function (this: ISuite) {
     },
   );
 
+  it.each(['initial', 'deferred'] as const)(
+    'resumes shadow updates after unblocking (%s setup)',
+    async (phase) => {
+      const events = await ctx.page.evaluate(async (phase) => {
+        const { record } = (window as unknown as IWindow).rrweb;
+        const events: eventWithTime[] = [];
+        const parent = document.createElement('section');
+        const host = document.createElement('div');
+        parent.append(host);
+        document.body.append(parent);
+        const root = host.attachShadow({ mode: 'open' });
+        const sheet = (name: string) => {
+          const style = new CSSStyleSheet();
+          style.replaceSync(`.${name} { color: red; }`);
+          return style;
+        };
+        if (phase === 'initial') host.className = 'rr-block';
+        const stop = record({
+          emit: (event) => events.push(event),
+          blockSelector: '[data-block]',
+        });
+        if (phase === 'deferred') parent.setAttribute('data-block', '');
+        // Allow the deferred adopted stylesheet setup to run while blocked.
+        await new Promise((resolve) => setTimeout(resolve, 0));
+        root.append('omitted-text');
+        root.adoptedStyleSheets = [sheet('omitted-style')];
+        await Promise.resolve();
+
+        if (phase === 'initial') host.className = '';
+        else parent.removeAttribute('data-block');
+        await Promise.resolve();
+        root.append('visible-text');
+        root.adoptedStyleSheets = [sheet('visible-style')];
+        await new Promise((resolve) => setTimeout(resolve, 0));
+        parent.setAttribute('data-block', '');
+        root.adoptedStyleSheets = [sheet('omitted-later')];
+        await Promise.resolve();
+        stop?.();
+        return events;
+      }, phase);
+      const serialized = JSON.stringify(events);
+      expect(serialized).not.toContain('omitted-');
+      expect(serialized).toContain('visible-text');
+      expect(serialized).toContain('visible-style');
+      expect(
+        events.filter(
+          (event) =>
+            event.type === EventType.IncrementalSnapshot &&
+            event.data.source === IncrementalSource.AdoptedStyleSheet,
+        ),
+      ).toHaveLength(1);
+    },
+  );
+
   it('will only have one full snapshot without checkout config', async () => {
     await ctx.page.evaluate(() => {
       const { record } = (window as unknown as IWindow).rrweb;

@@ -98,6 +98,7 @@ export function initMutationObserver(
         isBlocked(shadowHost, options.blockClass, options.blockSelector, true)
       )
         return;
+      options.shadowDomManager.retryPendingHosts(mutations);
       mutationBuffer.processMutations(mutations);
     }),
   );
@@ -880,7 +881,12 @@ export function initAdoptedStyleSheetObserver(
   {
     mirror,
     stylesheetManager,
-  }: Pick<observerParam, 'mirror' | 'stylesheetManager'>,
+    blockClass,
+    blockSelector,
+  }: Pick<
+    observerParam,
+    'mirror' | 'stylesheetManager' | 'blockClass' | 'blockSelector'
+  >,
   host: Document | ShadowRoot,
 ): listenerHandler {
   let hostId: number | null = null;
@@ -920,6 +926,11 @@ export function initAdoptedStyleSheetObserver(
       const result = originalPropertyDescriptor.set?.call(this, sheets);
       if (hostId !== null && hostId !== -1) {
         try {
+          if (
+            isShadowRoot(host) &&
+            isBlocked(host, blockClass, blockSelector, true)
+          )
+            return result;
           stylesheetManager.adoptStyleSheets(sheets, hostId);
         } catch (e) {
           // for safety
