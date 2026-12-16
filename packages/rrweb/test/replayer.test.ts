@@ -715,18 +715,30 @@ describe('replayer', function () {
           timestamp: start + 600,
           data: {
             source: IncrementalSource.Mutation,
-            adds: [100, 101, 102, 103].map((id) => ({
-              parentId: id < 102 ? 5 : 11,
-              nextId: id % 2 ? -1 : null, // unresolved legacy sibling
-              node: {
-                type: NodeType.Element,
-                id,
-                rootId: id < 102 ? undefined : 7,
-                tagName: 'replay-sample',
-                childNodes: [],
-                attributes: { onfocus: '', title: 'sample' },
+            adds: [
+              ...[100, 101, 102, 103].map((id) => ({
+                parentId: id < 102 ? 5 : 11,
+                nextId: id % 2 ? -1 : null, // unresolved legacy sibling
+                node: {
+                  type: NodeType.Element as const,
+                  id,
+                  rootId: id < 102 ? undefined : 7,
+                  tagName: 'replay-sample',
+                  childNodes: [],
+                  attributes: { onfocus: '', title: 'sample' },
+                },
+              })),
+              {
+                // A direct child of the nested document, without a rootId.
+                parentId: 7,
+                nextId: -1,
+                node: {
+                  type: NodeType.Comment,
+                  id: 104,
+                  textContent: 'pending',
+                },
               },
-            })),
+            ],
             attributes: [
               {
                 id: 100,
@@ -778,6 +790,8 @@ describe('replayer', function () {
           );
           return {
             hostConstructions,
+            pendingCommentInFrame:
+              mirror.getNode(104)?.ownerDocument === nested,
             correctDocument: nodes.every(
               (node, i) => node.ownerDocument === (i < 2 ? doc : nested),
             ),
@@ -790,12 +804,64 @@ describe('replayer', function () {
       );
       expect(result).toEqual({
         hostConstructions: 0,
+        pendingCommentInFrame: true,
         correctDocument: true,
         connected: [true, false, true, false],
         attributes: [[], ['title'], ['title'], ['title']],
       });
     },
   );
+
+  it('resets virtual playback and drains styles if the iframe detaches before flush', async () => {
+    const recording: eventWithTime[] = [
+      ...iframeEvents.slice(0, 5),
+      {
+        type: EventType.IncrementalSnapshot,
+        timestamp: iframeEvents[0].timestamp + 600,
+        data: {
+          source: IncrementalSource.AdoptedStyleSheet,
+          id: 1,
+          styleIds: [],
+        },
+      },
+    ];
+    const result = await page.evaluate((recording) => {
+      const { Replayer, IncrementalSource, EventType } = (window as IWindow)
+        .rrweb;
+      let queuedBeforeDetach = 0;
+      const player = new Replayer(recording, {
+        plugins: [
+          {
+            handler(event, isSync, { replayer }) {
+              if (
+                isSync &&
+                event.type === EventType.IncrementalSnapshot &&
+                event.data.source === IncrementalSource.AdoptedStyleSheet
+              ) {
+                queuedBeforeDetach = replayer['adoptedStyleSheets'].length;
+                replayer.iframe.remove();
+              }
+            },
+          },
+        ],
+      });
+      player.pause(700);
+      return {
+        queuedBeforeDetach,
+        detached: !player.iframe.contentDocument,
+        usingVirtualDom: player.usingVirtualDom,
+        virtualNodes: player.virtualDom.mirror.getIds(),
+        remainingStyles: player['adoptedStyleSheets'].length,
+      };
+    }, recording);
+    expect(result).toEqual({
+      queuedBeforeDetach: 1,
+      detached: true,
+      usingVirtualDom: false,
+      virtualNodes: [],
+      remainingStyles: 0,
+    });
+  });
 
   it('can fast-forward mutation events containing nested iframe elements', async () => {
     await page.evaluate(`

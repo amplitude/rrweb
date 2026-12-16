@@ -107,6 +107,13 @@ function isVirtualNode(node: Node | RRNode): node is RRNode {
   return 'RRNodeType' in node;
 }
 
+function getParentDocument(parent: Node | RRNode | null) {
+  // A real Document has no ownerDocument, even inside a nested frame.
+  return parent?.nodeType === Node.DOCUMENT_NODE
+    ? parent
+    : parent?.ownerDocument;
+}
+
 const defaultMouseTailConfig = {
   duration: 500,
   lineCap: 'round',
@@ -256,7 +263,6 @@ export class Replayer {
     this.emitter.on(ReplayerEvents.Flush, () => {
       if (this.usingVirtualDom) {
         const replayDoc = this.iframe.contentDocument;
-        if (!replayDoc) return;
         const replayerHandler: ReplayerHandler = {
           mirror: this.mirror,
           applyCanvas: (
@@ -290,20 +296,21 @@ export class Replayer {
             }
           },
         };
-        try {
-          diff(
-            replayDoc,
-            this.virtualDom,
-            replayerHandler,
-            this.virtualDom.mirror,
-          );
-        } catch (e) {
-          console.warn(e);
-        }
+        // A detached iframe has no target for reconciliation, but we still
+        // need to reset virtual playback and drain the queues below.
+        if (replayDoc) {
+          try {
+            diff(
+              replayDoc,
+              this.virtualDom,
+              replayerHandler,
+              this.virtualDom.mirror,
+            );
+          } catch (e) {
+            console.warn(e);
+          }
 
-        // Convert detached nodes before destroying their virtual mirror. They
-        // have no real tree from which diff can infer the target document yet.
-        if (Object.keys(this.legacy_missingNodeRetryMap).length) {
+          // Convert detached nodes before destroying their virtual mirror.
           for (const key in this.legacy_missingNodeRetryMap) {
             try {
               const value = this.legacy_missingNodeRetryMap[key];
@@ -311,8 +318,9 @@ export class Replayer {
               const { rootId } = value.mutation.node;
               const doc = rootId
                 ? this.mirror.getNode(rootId)
-                : this.mirror.getNode(value.mutation.parentId)?.ownerDocument ??
-                  replayDoc;
+                : getParentDocument(
+                    this.mirror.getNode(value.mutation.parentId),
+                  );
               if (doc?.nodeType !== Node.DOCUMENT_NODE) continue;
               const realNode = createOrGetNode(
                 value.node,
@@ -1881,15 +1889,10 @@ export class Replayer {
         return queue.push(mutation);
       }
 
-      if (mutation.node.rootId && !mirror.getNode(mutation.node.rootId)) {
-        return;
-      }
-
       const targetDoc = mutation.node.rootId
         ? mirror.getNode(mutation.node.rootId)
-        : this.usingVirtualDom
-        ? this.virtualDom
-        : this.iframe.contentDocument;
+        : getParentDocument(parent);
+      if (targetDoc?.nodeType !== Node.DOCUMENT_NODE) return;
       if (isSerializedIframe<typeof parent>(parent, mirror)) {
         this.attachDocumentToIframe(
           mutation,
