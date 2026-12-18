@@ -347,6 +347,14 @@ describe('form', () => {
     },
   );
 
+  it('distinguishes blank and default reset labels', () => {
+    const input = document.createElement('input');
+    input.type = 'reset';
+    expect(serializeNode(input)).not.toHaveProperty('attributes.value');
+    input.value = '';
+    expect(serializeNode(input)).toHaveProperty('attributes.value', '');
+  });
+
   it('should record textarea values once', () => {
     const el = render(`<textarea>Lorem ipsum</textarea>`);
     const sel = serializeNode(el) as elementNode;

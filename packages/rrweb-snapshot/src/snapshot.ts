@@ -662,7 +662,8 @@ function serializeElementNode(
         maskInputOptions,
         maskInputFn,
       });
-    } else if (tagName !== 'select') {
+    } else if (tagName !== 'select' && attributes.value !== '') {
+      // An explicitly empty value keeps a reset button's label blank.
       delete attributes.value;
     }
   }
