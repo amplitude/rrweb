@@ -9,8 +9,8 @@ import type { StringifyOptions } from './index';
  * transfer the node path in Event to string
  * @param node - the first node in a node path array
  */
-function pathToSelector(node: HTMLElement): string | '' {
-  if (!node || !node.outerHTML) {
+function pathToSelector(node: Element | undefined): string {
+  if (node?.nodeType !== Node.ELEMENT_NODE) {
     return '';
   }
 
@@ -21,7 +21,7 @@ function pathToSelector(node: HTMLElement): string | '' {
       break;
     }
     name = name.toLowerCase();
-    const parent = node.parentElement;
+    const parent: Element = node.parentElement;
 
     const domSiblings = [];
 
@@ -131,7 +131,7 @@ export function stringify(
           ];
           if (Array.isArray(eventValue)) {
             eventResult[eventKey] = pathToSelector(
-              (eventValue.length ? eventValue[0] : null) as HTMLElement,
+              eventValue[0] as Element | undefined,
             );
           } else {
             eventResult[eventKey] = eventValue;
@@ -139,9 +139,6 @@ export function stringify(
         }
         return eventResult;
       } else if (value instanceof Node) {
-        if (value instanceof HTMLElement) {
-          return value ? value.outerHTML : '';
-        }
         return value.nodeName;
       } else if (value instanceof Error) {
         return value.stack

@@ -298,6 +298,55 @@ describe('form', () => {
     return document.querySelector('textarea')!;
   };
 
+  it.each(['text', 'password', 'email'])(
+    'uses the current value of a %s input',
+    (type) => {
+      const doc = document.implementation.createHTMLDocument();
+      const input = doc.createElement('input');
+      input.type = type;
+      input.defaultValue = 'initial';
+      doc.body.append(input);
+      const mirror = new Mirror();
+
+      input.value = 'next';
+      snapshot(doc, { mirror, maskAllInputs: true });
+      expect(mirror.getMeta(input)).toMatchObject({
+        attributes: { value: '****' },
+      });
+
+      input.value = '';
+      snapshot(doc, { mirror, maskAllInputs: true });
+      expect(mirror.getMeta(input)).not.toHaveProperty('attributes.value');
+    },
+  );
+
+  it.each([
+    '<textarea>example</textarea>',
+    '<textarea value="initial">example</textarea>',
+  ])('records an empty textarea without child nodes: %s', (markup) => {
+    const doc = document.implementation.createHTMLDocument();
+    doc.body.innerHTML = markup;
+    const textarea = doc.querySelector('textarea')!;
+    textarea.value = '';
+    const mirror = new Mirror();
+    snapshot(doc, { mirror, maskAllInputs: { textarea: true } });
+    const node = mirror.getMeta(textarea);
+    expect(node).not.toHaveProperty('attributes.value');
+    expect(node).toMatchObject({ childNodes: [] });
+  });
+
+  it.each(['radio', 'checkbox', 'submit', 'button'])(
+    'keeps the %s input value',
+    (type) => {
+      const input = document.createElement('input');
+      input.type = type;
+      input.value = 'option';
+      expect(serializeNode(input)).toMatchObject({
+        attributes: { value: 'option' },
+      });
+    },
+  );
+
   it('should record textarea values once', () => {
     const el = render(`<textarea>Lorem ipsum</textarea>`);
     const sel = serializeNode(el) as elementNode;
@@ -368,6 +417,94 @@ describe('maskAttributeFn', () => {
     expect(elements.length).toBeGreaterThan(0);
     expect(elements[0].id).toEqual('myel');
   });
+});
+
+describe('inline images', () => {
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  const serializeImage = async (
+    loaded: boolean,
+    blocking?: 'class' | 'selector',
+  ) => {
+    // Each snapshot module caches its canvas and rendering context.
+    vi.resetModules();
+    const { default: snapshot } = await import('../src/snapshot');
+    const doc = document.implementation.createHTMLDocument();
+    const image = doc.createElement('img');
+    image.src = 'https://example.com/image.png';
+    if (blocking === 'class') image.className = 'rr-block';
+    if (blocking === 'selector') image.setAttribute('data-rr-block', '');
+    const setLoaded = (complete: boolean) =>
+      Object.defineProperties(image, {
+        complete: { configurable: true, value: complete },
+        naturalWidth: { configurable: true, value: complete ? 16 : 0 },
+        naturalHeight: { configurable: true, value: complete ? 9 : 0 },
+      });
+    setLoaded(loaded);
+    doc.body.append(image);
+
+    const drawImage = vi.fn();
+    vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue({
+      drawImage,
+    } as unknown as CanvasRenderingContext2D);
+    vi.spyOn(HTMLCanvasElement.prototype, 'toDataURL').mockReturnValue(
+      'data:image/png;base64,image',
+    );
+    const addEventListener = vi.spyOn(image, 'addEventListener');
+    const mirror = new Mirror();
+    snapshot(doc, {
+      mirror,
+      inlineImages: true,
+      blockSelector: '[data-rr-block]',
+    });
+    const node = mirror.getMeta(image) as elementNode;
+    const load = () => {
+      setLoaded(true);
+      image.dispatchEvent(new Event('load'));
+    };
+    return { image, node, drawImage, addEventListener, load };
+  };
+
+  it.each([
+    { blocking: 'class', loaded: true },
+    { blocking: 'class', loaded: false },
+    { blocking: 'selector', loaded: true },
+    { blocking: 'selector', loaded: false },
+  ] as const)(
+    'keeps the $blocking placeholder (loaded: $loaded)',
+    async ({ blocking, loaded }) => {
+      const { image, node, drawImage, addEventListener, load } =
+        await serializeImage(loaded, blocking);
+      expect(node.attributes).not.toHaveProperty('rr_dataURL');
+      load();
+      expect(node.attributes).toEqual({
+        class: blocking === 'class' ? 'rr-block' : undefined,
+        rr_width: '0px',
+        rr_height: '0px',
+      });
+      expect(image.hasAttribute('crossorigin')).toBe(false);
+      expect(drawImage).not.toHaveBeenCalled();
+      expect(addEventListener).not.toHaveBeenCalledWith(
+        'load',
+        expect.any(Function),
+      );
+    },
+  );
+
+  it.each([true, false])(
+    'inlines an unblocked image (loaded: %s)',
+    async (loaded) => {
+      const { image, node, drawImage, load } = await serializeImage(loaded);
+      if (!loaded) {
+        expect(drawImage).not.toHaveBeenCalled();
+        load();
+      }
+      expect(drawImage).toHaveBeenCalledWith(image, 0, 0);
+      expect(node.attributes.rr_dataURL).toBe('data:image/png;base64,image');
+    },
+  );
 });
 
 describe('blocked iframes', () => {
