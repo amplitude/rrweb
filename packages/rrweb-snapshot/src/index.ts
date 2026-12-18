@@ -13,6 +13,7 @@ import rebuild, {
   buildNodeWithSN,
   adaptCssForReplay,
   createCache,
+  isBlockedReplayAttribute,
 } from './rebuild';
 export * from './types';
 export * from './utils';
@@ -24,6 +25,7 @@ export {
   buildNodeWithSN,
   adaptCssForReplay,
   createCache,
+  isBlockedReplayAttribute,
   transformAttribute,
   ignoreAttribute,
   visitSnapshot,

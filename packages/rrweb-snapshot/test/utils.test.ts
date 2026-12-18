@@ -286,6 +286,17 @@ describe('utils', () => {
   });
 
   describe('Mirror GC', () => {
+    it('does not evict a replacement when the old node is removed', () => {
+      const mirror = new Mirror();
+      const previous = document.createTextNode('old');
+      const current = document.createTextNode('new');
+      mirror.add(previous, { id: 1, type: NodeType.Text, textContent: 'old' });
+      mirror.replace(1, current);
+      mirror.removeNodeFromMap(previous);
+      expect(mirror.getNode(1)).toBe(current);
+      expect(mirror.getId(previous)).toBe(1);
+    });
+
     /**
      * idNodeMap must not retain strong references to nodes that have been
      * removed from the mirror.  Verify that add→removeNodeFromMap round-trips

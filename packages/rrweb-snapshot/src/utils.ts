@@ -257,15 +257,28 @@ export class Mirror implements IMirror<Node> {
     return this.nodeMetaMap.get(n) || null;
   }
 
-  // removes the node from idNodeMap
-  // doesn't remove the node from nodeMetaMap
-  removeNodeFromMap(n: Node) {
+  // Ordinary removals retain metadata for reinsertion. A replaced subtree
+  // must also forget its ids so it can't match the replacement later.
+  removeNodeFromMap(n: Node, forgetMetadata = false) {
     const id = this.getId(n);
-    this.idNodeMap.delete(id);
+    if (this.idNodeMap.get(id) === n) this.idNodeMap.delete(id);
+    if (forgetMetadata) {
+      this.nodeMetaMap.delete(n);
+      // These roots are not in childNodes. Only traverse them for permanent
+      // replacement, not when recording a removal followed by reinsertion.
+      if (isElement(n)) {
+        const shadow = dom.shadowRoot(n);
+        if (shadow) this.removeNodeFromMap(shadow, true);
+        if (n.localName === 'iframe') {
+          const doc = (n as HTMLIFrameElement).contentDocument;
+          if (doc) this.removeNodeFromMap(doc, true);
+        }
+      }
+    }
 
     if (n.childNodes) {
       n.childNodes.forEach((childNode) =>
-        this.removeNodeFromMap(childNode as unknown as Node),
+        this.removeNodeFromMap(childNode as unknown as Node, forgetMetadata),
       );
     }
   }

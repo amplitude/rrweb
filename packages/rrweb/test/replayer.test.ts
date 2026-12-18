@@ -703,6 +703,385 @@ describe('replayer', function () {
     expect(await contentDocument!.$('input')).toBeNull();
   });
 
+  it.each(['seek', 'skip inactive', 'direct seek'])(
+    'keeps attached and pending nodes in their replay documents during %s',
+    async (mode) => {
+      // The fixture starts with a body (5) and an iframe with document 7 and body 11.
+      const start = iframeEvents[0].timestamp;
+      const recording: eventWithTime[] = [
+        ...iframeEvents.slice(0, 6),
+        {
+          type: EventType.IncrementalSnapshot,
+          timestamp: start + 600,
+          data: {
+            source: IncrementalSource.Mutation,
+            adds: [
+              ...[100, 101, 102, 103].map((id) => ({
+                parentId: id < 102 ? 5 : 11,
+                nextId: id % 2 ? -1 : null, // unresolved legacy sibling
+                node: {
+                  type: NodeType.Element as const,
+                  id,
+                  rootId: id < 102 ? undefined : 7,
+                  tagName: 'replay-sample',
+                  childNodes: [],
+                  attributes: { onfocus: '', title: 'sample' },
+                },
+              })),
+              {
+                // A direct child of the nested document, without a rootId.
+                parentId: 7,
+                nextId: -1,
+                node: {
+                  type: NodeType.Comment,
+                  id: 104,
+                  textContent: 'pending',
+                },
+              },
+            ],
+            attributes: [
+              { id: 5, attributes: { background: 'data:image/png;base64,' } },
+              {
+                id: 100,
+                attributes: { OnBlur: '', href: 'javascript:', title: null },
+              },
+            ],
+            texts: [],
+            removes: [],
+          },
+        },
+        {
+          type: EventType.IncrementalSnapshot,
+          timestamp: start + 30_000,
+          data: { source: IncrementalSource.Scroll, id: 1, x: 0, y: 0 },
+        },
+      ];
+      const result = await page.evaluate(
+        async (recording, mode) => {
+          const { Replayer, ReplayerEvents } = (window as IWindow).rrweb;
+          let hostConstructions = 0;
+          customElements.define(
+            'replay-sample',
+            class extends HTMLElement {
+              constructor() {
+                super();
+                hostConstructions++;
+              }
+            },
+          );
+          const player = new Replayer(recording, {
+            useVirtualDom: mode !== 'direct seek',
+            skipInactive: mode === 'skip inactive',
+          });
+          const mirror = player.getMirror();
+          if (mode === 'skip inactive') {
+            await new Promise<void>((resolve) => {
+              player.on(ReplayerEvents.Flush, () => {
+                if (mirror.getNode(100)) resolve();
+              });
+              player.play(450);
+            });
+          } else {
+            player.pause(700);
+          }
+          const doc = player.iframe.contentDocument!;
+          const nested = doc.querySelector('iframe')!.contentDocument;
+          const nodes = [100, 101, 102, 103].map(
+            (id) => mirror.getNode(id) as Element,
+          );
+          return {
+            hostConstructions,
+            background: doc.body.getAttribute('background'),
+            pendingCommentInFrame:
+              mirror.getNode(104)?.ownerDocument === nested,
+            correctDocument: nodes.every(
+              (node, i) => node.ownerDocument === (i < 2 ? doc : nested),
+            ),
+            connected: nodes.map((node) => node.isConnected),
+            attributes: nodes.map((node) => node.getAttributeNames()),
+          };
+        },
+        recording,
+        mode,
+      );
+      expect(result).toEqual({
+        hostConstructions: 0,
+        background: 'data:image/png;base64,',
+        pendingCommentInFrame: true,
+        correctDocument: true,
+        connected: [true, false, true, false],
+        attributes: [[], ['title'], ['title'], ['title']],
+      });
+    },
+  );
+
+  it.each(['real', 'virtual'])(
+    'resolves pending siblings after their parent returns in %s playback',
+    async (mode) => {
+      const start = iframeEvents[0].timestamp;
+      const mutation = {
+        source: IncrementalSource.Mutation as const,
+        texts: [],
+        attributes: [],
+        removes: [],
+      };
+      const element = (id: number) => ({
+        id,
+        type: NodeType.Element as const,
+        tagName: 'div',
+        attributes: {},
+        childNodes: [],
+      });
+      const recording: eventWithTime[] = [
+        ...iframeEvents.slice(0, 6),
+        {
+          type: EventType.IncrementalSnapshot,
+          timestamp: start + 600,
+          data: {
+            ...mutation,
+            adds: [
+              { parentId: 12, nextId: -1, node: element(100) },
+              {
+                parentId: 12,
+                previousId: -1,
+                nextId: null,
+                node: element(101),
+              },
+              {
+                parentId: 100,
+                nextId: null,
+                node: {
+                  type: NodeType.Text,
+                  id: 102,
+                  textContent: 'child',
+                },
+              },
+            ],
+            attributes: [{ id: 101, attributes: { title: 'updated' } }],
+          },
+        },
+        {
+          type: EventType.IncrementalSnapshot,
+          timestamp: start + 650,
+          data: {
+            ...mutation,
+            adds: [],
+            removes: [{ parentId: 11, id: 12 }],
+          },
+        },
+        iframeEvents[6],
+      ];
+      const restore = {
+        ...mutation,
+        adds: [
+          { parentId: 11, nextId: null, node: element(12) },
+          {
+            parentId: 12,
+            previousId: 100,
+            nextId: 101,
+            node: element(103),
+          },
+        ],
+      };
+      const result = await page.evaluate(
+        (events, restore, isSync) => {
+          const { Replayer, ReplayerEvents } = (window as IWindow).rrweb;
+          const player = new Replayer(events);
+          player.pause(700);
+          const mirror = player.getMirror();
+          const missingAtFlush = !mirror.getNode(12);
+          player['applyMutation'](restore, isSync);
+          if (isSync) player['emitter'].emit(ReplayerEvents.Flush);
+          const parent = mirror.getNode(12)!;
+          return {
+            missingAtFlush,
+            order: Array.from(parent.childNodes, (node) => mirror.getId(node)),
+            child: mirror.getNode(102)?.textContent,
+            title: (mirror.getNode(101) as HTMLElement)?.title,
+            inFrame: mirror.getNode(100)?.ownerDocument === mirror.getNode(7),
+            pending: Object.keys(player['legacy_missingNodeRetryMap']),
+          };
+        },
+        recording,
+        restore,
+        mode === 'virtual',
+      );
+      expect(result).toEqual({
+        missingAtFlush: true,
+        order: [100, 103, 101],
+        child: 'child',
+        title: 'updated',
+        inFrame: true,
+        pending: [],
+      });
+    },
+  );
+
+  it.each(['real', 'virtual', 'direct'])(
+    'applies deferred stylesheet rules once when a pending subtree attaches during %s playback',
+    async (mode) => {
+      const start = iframeEvents[0].timestamp;
+      const mutation = {
+        source: IncrementalSource.Mutation as const,
+        texts: [],
+        attributes: [],
+        removes: [],
+      };
+      const element = (id: number, tagName: string) => ({
+        type: NodeType.Element as const,
+        id,
+        tagName,
+        attributes: {},
+        childNodes: [],
+      });
+      const recording: eventWithTime[] = [
+        ...iframeEvents.slice(0, 4),
+        {
+          type: EventType.IncrementalSnapshot,
+          timestamp: start + 300,
+          data: {
+            ...mutation,
+            adds: [
+              { parentId: 5, nextId: -1, node: element(100, 'div') },
+              { parentId: 100, nextId: null, node: element(101, 'style') },
+              {
+                parentId: 101,
+                nextId: null,
+                node: {
+                  type: NodeType.Text,
+                  id: 102,
+                  textContent: '.original { color: red; }',
+                },
+              },
+            ],
+          },
+        },
+        {
+          type: EventType.IncrementalSnapshot,
+          timestamp: start + 350,
+          data: {
+            source: IncrementalSource.StyleSheetRule,
+            id: 101,
+            adds: [{ rule: '.recorded { color: blue; }', index: 1 }],
+          },
+        },
+        {
+          type: EventType.IncrementalSnapshot,
+          timestamp: start + 450,
+          data: {
+            source: IncrementalSource.StyleSheetRule,
+            id: 101,
+            removes: [{ index: 0 }],
+          },
+        },
+        {
+          type: EventType.IncrementalSnapshot,
+          timestamp: start + 500,
+          data: {
+            ...mutation,
+            adds: [
+              {
+                parentId: 5,
+                previousId: 100,
+                nextId: null,
+                node: element(103, 'span'),
+              },
+            ],
+          },
+        },
+        iframeEvents[6],
+      ];
+      const result = await page.evaluate(
+        async (recording, mode) => {
+          const { Replayer, ReplayerEvents } = (window as IWindow).rrweb;
+          const player = new Replayer(recording, {
+            useVirtualDom: mode !== 'direct',
+          });
+          const mirror = player.getMirror();
+          player.pause(400);
+          const style = mirror.getNode(101) as HTMLStyleElement;
+          const pending = !style.isConnected && !style.sheet;
+          if (mode === 'virtual') player.pause(550);
+          else {
+            await new Promise<void>((resolve) => {
+              player.on(ReplayerEvents.EventCast, () => {
+                if (mirror.getNode(103)) resolve();
+              });
+              player.play(400);
+            });
+            player.pause();
+          }
+          return {
+            pending,
+            connected: style.isConnected,
+            rules: Array.from(
+              style.sheet?.cssRules ?? [],
+              (rule) => rule.cssText,
+            ),
+          };
+        },
+        recording,
+        mode,
+      );
+      expect(result).toEqual({
+        pending: true,
+        connected: true,
+        rules: ['.recorded { color: blue; }'],
+      });
+    },
+  );
+
+  it('resets virtual playback and drains styles if the iframe detaches before flush', async () => {
+    const recording: eventWithTime[] = [
+      ...iframeEvents.slice(0, 5),
+      {
+        type: EventType.IncrementalSnapshot,
+        timestamp: iframeEvents[0].timestamp + 600,
+        data: {
+          source: IncrementalSource.AdoptedStyleSheet,
+          id: 1,
+          styleIds: [],
+        },
+      },
+    ];
+    const result = await page.evaluate((recording) => {
+      const { Replayer, IncrementalSource, EventType } = (window as IWindow)
+        .rrweb;
+      let queuedBeforeDetach = 0;
+      const player = new Replayer(recording, {
+        plugins: [
+          {
+            handler(event, isSync, { replayer }) {
+              if (
+                isSync &&
+                event.type === EventType.IncrementalSnapshot &&
+                event.data.source === IncrementalSource.AdoptedStyleSheet
+              ) {
+                queuedBeforeDetach = replayer['adoptedStyleSheets'].length;
+                replayer.iframe.remove();
+              }
+            },
+          },
+        ],
+      });
+      player.pause(700);
+      return {
+        queuedBeforeDetach,
+        detached: !player.iframe.contentDocument,
+        usingVirtualDom: player.usingVirtualDom,
+        virtualNodes: player.virtualDom.mirror.getIds(),
+        remainingStyles: player['adoptedStyleSheets'].length,
+      };
+    }, recording);
+    expect(result).toEqual({
+      queuedBeforeDetach: 1,
+      detached: true,
+      usingVirtualDom: false,
+      virtualNodes: [],
+      remainingStyles: 0,
+    });
+  });
+
   it('can fast-forward mutation events containing nested iframe elements', async () => {
     await page.evaluate(`
       events = ${JSON.stringify(iframeEvents)};

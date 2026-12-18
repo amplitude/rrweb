@@ -9,7 +9,7 @@ import type {
 import type { IframeManager } from './record/iframe-manager';
 import type { ShadowDomManager } from './record/shadow-dom-manager';
 import type { Replayer } from './replay';
-import type { RRNode } from '@amplitude/rrdom';
+import type { Mirror as RRDOMMirror, RRNode } from '@amplitude/rrdom';
 import type { CanvasManager } from './record/observers/canvas/canvas-manager';
 import type { StylesheetManager } from './record/stylesheet-manager';
 import type {
@@ -236,6 +236,7 @@ export type playerConfig = {
 export type missingNode = {
   node: Node | RRNode;
   mutation: addedNodeMutation;
+  virtualMirror?: RRDOMMirror;
 };
 export type missingNodeMap = {
   [id: number]: missingNode;

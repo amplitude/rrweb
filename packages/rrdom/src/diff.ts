@@ -1,4 +1,7 @@
-import { type Mirror as NodeMirror } from '@amplitude/rrweb-snapshot';
+import {
+  isBlockedReplayAttribute,
+  type Mirror as NodeMirror,
+} from '@amplitude/rrweb-snapshot';
 import { NodeType as NodeType_2 } from '@amplitude/rrweb-types';
 import type {
   canvasEventWithTime,
@@ -108,14 +111,21 @@ export function diff(
   rrnodeMirror: Mirror = (newTree as RRDocument).mirror ||
     (newTree.ownerDocument as RRDocument).mirror,
 ) {
+  // Resolve from the real tree on each descent, including nested iframes.
+  const doc =
+    oldTree.nodeType === oldTree.DOCUMENT_NODE
+      ? (oldTree as Document)
+      : oldTree.ownerDocument;
+  if (!doc) return;
   oldTree = diffBeforeUpdatingChildren(
     oldTree,
     newTree,
     replayer,
     rrnodeMirror,
+    doc,
   );
 
-  diffChildren(oldTree, newTree, replayer, rrnodeMirror);
+  diffChildren(oldTree, newTree, replayer, rrnodeMirror, doc);
 
   diffAfterUpdatingChildren(oldTree, newTree, replayer);
 }
@@ -128,6 +138,7 @@ function diffBeforeUpdatingChildren(
   newTree: IRRNode,
   replayer: ReplayerHandler,
   rrnodeMirror: Mirror,
+  doc: Document,
 ) {
   if (replayer.afterAppend && !createdNodeSet) {
     createdNodeSet = new WeakSet();
@@ -141,6 +152,7 @@ function diffBeforeUpdatingChildren(
       newTree,
       replayer.mirror,
       rrnodeMirror,
+      doc,
     );
     oldTree.parentNode?.replaceChild(calibratedOldTree, oldTree);
     oldTree = calibratedOldTree;
@@ -191,6 +203,7 @@ function diffBeforeUpdatingChildren(
           newRRElement.shadowRoot,
           replayer,
           rrnodeMirror,
+          doc,
         );
       }
       /**
@@ -256,8 +269,15 @@ function diffAfterUpdatingChildren(
         case 'CANVAS': {
           const rrCanvasElement = newTree as RRCanvasElement;
           // This canvas element is created with initial data in an iframe element. https://github.com/rrweb-io/rrweb/pull/944
-          if (rrCanvasElement.rr_dataURL !== null) {
-            const image = document.createElement('img');
+          if (
+            rrCanvasElement.rr_dataURL !== null &&
+            !isBlockedReplayAttribute(
+              'canvas',
+              'rr_dataURL',
+              rrCanvasElement.rr_dataURL,
+            )
+          ) {
+            const image = oldElement.ownerDocument.createElement('img');
             image.onload = () => {
               const ctx = (oldElement as HTMLCanvasElement).getContext('2d');
               if (ctx) {
@@ -277,11 +297,26 @@ function diffAfterUpdatingChildren(
         }
         // Props of style elements have to be updated after all children are updated. Otherwise the props can be overwritten by textContent.
         case 'STYLE': {
-          const styleSheet = (oldElement as HTMLStyleElement).sheet;
-          styleSheet &&
-            (newTree as RRStyleElement).rules.forEach((data) =>
-              replayer.applyStyleSheetMutation(data, styleSheet),
-            );
+          const replacement = replacementStyleRules.get(newTree);
+          if (replacement) replacementStyleRules.delete(newTree);
+          const style = oldElement as StyleElement;
+          const saved =
+            replacement && replacement.text === style.textContent
+              ? replacement.rules
+              : undefined;
+          const mutations = (newTree as RRStyleElement).rules;
+          if (!style.isConnected) {
+            // A pending sibling has no sheet yet. Its real node survives
+            // the virtual mirror reset, so keep the work there until insertion.
+            if (saved || mutations.length)
+              deferredStyleRules.set(style, {
+                text: style.textContent,
+                saved,
+                mutations,
+              });
+            break;
+          }
+          applyStyleRules(style, replayer, mutations, saved);
           break;
         }
         case 'DIALOG': {
@@ -339,11 +374,15 @@ function diffProps(
 
   for (const name in newAttributes) {
     const newValue = newAttributes[name];
+    if (isBlockedReplayAttribute(newTree.tagName, name, newValue)) {
+      oldTree.removeAttribute(name);
+      continue;
+    }
     const sn = rrnodeMirror.getMeta(newTree) as elementNode | null;
     if (sn?.isSVG && NAMESPACES[name])
       oldTree.setAttributeNS(NAMESPACES[name], name, newValue);
     else if (newTree.tagName === 'CANVAS' && name === 'rr_dataURL') {
-      const image = document.createElement('img');
+      const image = oldTree.ownerDocument.createElement('img');
       image.src = newValue;
       image.onload = () => {
         const ctx = (oldTree as HTMLCanvasElement).getContext('2d');
@@ -375,6 +414,7 @@ function diffChildren(
   newTree: IRRNode,
   replayer: ReplayerHandler,
   rrnodeMirror: Mirror,
+  doc: Document,
 ) {
   const oldChildren: (Node | undefined)[] = Array.from(oldTree.childNodes);
   const newChildren = newTree.childNodes;
@@ -475,6 +515,7 @@ function diffChildren(
           newStartNode,
           replayer.mirror,
           rrnodeMirror,
+          doc,
         );
 
         if (
@@ -525,6 +566,7 @@ function diffChildren(
         newChildren[newStartIndex],
         replayer.mirror,
         rrnodeMirror,
+        doc,
       );
       try {
         insertPreservingCSSOM(
@@ -567,6 +609,13 @@ function diffChildren(
  */
 export const nodesBuiltFromDom = new WeakSet<IRRNode>();
 
+// The original and replacement are different DOM nodes, but share the same
+// virtual style node. Never transfer rules to a recorded remove-and-add.
+const replacementStyleRules = new WeakMap<
+  IRRNode,
+  { text: string | null; rules: string[] }
+>();
+
 /**
  * Inserts or moves `node` under `parent`, keeping the CSSOM of any <style> elements it carries.
  *
@@ -587,22 +636,90 @@ function insertPreservingCSSOM(
   domMirror: NodeMirror,
   rrnodeMirror: Mirror,
 ) {
-  const saved = node.isConnected
-    ? collectStyleRules(node).filter(([styleElement]) => {
-        const rrNode = rrnodeMirror.getNode(domMirror.getId(styleElement));
-        return rrNode !== null && nodesBuiltFromDom.has(rrNode);
-      })
-    : [];
+  const saved = collectStyleRules(node, domMirror, rrnodeMirror);
   parent.insertBefore(node, referenceNode);
-  for (const [styleElement, rules] of saved)
+  for (const { styleElement, rules } of saved)
     restoreStyleRules(styleElement, rules);
 }
 
 // <style> in HTML and in SVG both expose their CSSOM through `sheet`.
 type StyleElement = HTMLStyleElement | SVGStyleElement;
 
-function collectStyleRules(node: Node): [StyleElement, string[]][] {
-  if (node.nodeType !== node.ELEMENT_NODE) return [];
+const deferredStyleRules = new WeakMap<
+  StyleElement,
+  {
+    text: string | null;
+    saved?: string[];
+    mutations: RRStyleElement['rules'];
+  }
+>();
+
+function takeDeferredStyle(style: StyleElement) {
+  const pending = deferredStyleRules.get(style);
+  if (!pending) return;
+  deferredStyleRules.delete(style);
+  // Replacing style text discards earlier CSSOM edits.
+  if (style.textContent === pending.text) return pending;
+}
+
+export function deferStyleMutation(
+  style: StyleElement,
+  data: styleSheetRuleData | styleDeclarationData,
+) {
+  const pending = takeDeferredStyle(style) ?? {
+    text: style.textContent,
+    mutations: [],
+  };
+  pending.mutations.push(data);
+  deferredStyleRules.set(style, pending);
+}
+
+// A second seek can virtualize a still-pending subtree before it is attached.
+export function resumeDeferredStyle(
+  style: StyleElement,
+  virtual: RRStyleElement,
+) {
+  const pending = takeDeferredStyle(style);
+  if (!pending) return;
+  if (pending.saved)
+    replacementStyleRules.set(virtual, {
+      text: pending.text,
+      rules: pending.saved,
+    });
+  virtual.rules = pending.mutations;
+}
+
+function applyStyleRules(
+  style: StyleElement,
+  replayer: ReplayerHandler,
+  mutations: RRStyleElement['rules'],
+  saved?: string[],
+) {
+  const sheet = style.sheet;
+  if (!sheet) return;
+  // Restore the original CSSOM before applying any queued edits to it.
+  if (saved) restoreStyleRules(style, saved);
+  for (const data of mutations) replayer.applyStyleSheetMutation(data, sheet);
+}
+
+export function applyDeferredStyles(node: Node, replayer: ReplayerHandler) {
+  for (const style of collectStyleElements(node, true)) {
+    const pending = takeDeferredStyle(style);
+    if (pending)
+      applyStyleRules(style, replayer, pending.mutations, pending.saved);
+  }
+}
+
+function collectStyleElements(
+  node: Node,
+  includeFrames: boolean,
+): StyleElement[] {
+  if (!node.isConnected) return [];
+  const root =
+    node.nodeType === node.DOCUMENT_NODE
+      ? (node as Document).documentElement
+      : node;
+  if (!root || root.nodeType !== root.ELEMENT_NODE) return [];
   const styleElements: StyleElement[] = [];
   // Shadow trees are detached together with their host, so walk into them too.
   const collect = (element: Element) => {
@@ -613,18 +730,40 @@ function collectStyleRules(node: Node): [StyleElement, string[]][] {
     if (element.shadowRoot)
       for (const child of Array.from(element.shadowRoot.children))
         collect(child);
+    if (includeFrames && element.localName === 'iframe') {
+      const nested = (element as HTMLIFrameElement).contentDocument
+        ?.documentElement;
+      if (nested) collect(nested);
+    }
     for (const child of Array.from(element.children)) collect(child);
   };
-  collect(node as Element);
-  const saved: [StyleElement, string[]][] = [];
+  collect(root as Element);
+  return styleElements;
+}
+
+function collectStyleRules(
+  node: Node,
+  domMirror: NodeMirror,
+  rrnodeMirror: Mirror,
+  includeFrames = false,
+) {
+  const styleElements = collectStyleElements(node, includeFrames);
+  const saved: {
+    styleElement: StyleElement;
+    virtualStyle: IRRNode;
+    rules: string[];
+  }[] = [];
   for (const styleElement of styleElements) {
+    const virtualStyle = rrnodeMirror.getNode(domMirror.getId(styleElement));
+    if (!virtualStyle || !nodesBuiltFromDom.has(virtualStyle)) continue;
     try {
       const sheet = styleElement.sheet;
       if (sheet)
-        saved.push([
+        saved.push({
           styleElement,
-          Array.from(sheet.cssRules, (rule) => rule.cssText),
-        ]);
+          virtualStyle,
+          rules: Array.from(sheet.cssRules, (rule) => rule.cssText),
+        });
     } catch (e) {
       // cssRules can throw for inaccessible sheets; leave those to the browser.
     }
@@ -660,19 +799,28 @@ export function createOrGetNode(
   rrNode: IRRNode,
   domMirror: NodeMirror,
   rrnodeMirror: Mirror,
+  // Preserve the exported three-argument API. Replay always supplies a document.
+  targetDoc?: Document,
 ): Node {
   const nodeId = rrnodeMirror.getId(rrNode);
   const sn = rrnodeMirror.getMeta(rrNode);
-  let node: Node | null = null;
-  // negative ids shouldn't be compared accross mirrors
-  if (nodeId > -1) node = domMirror.getNode(nodeId);
-  if (node !== null && sameNodeType(node, rrNode)) return node;
+  // Negative ids are local to a mirror.
+  const previous = nodeId > -1 ? domMirror.getNode(nodeId) : null;
+  const crossDocument =
+    targetDoc &&
+    previous !== targetDoc &&
+    previous?.ownerDocument !== targetDoc;
+  if (previous && !crossDocument && sameNodeType(previous, rrNode))
+    return previous;
+
+  const doc = targetDoc ?? document;
+  let node: Node;
   switch (rrNode.RRNodeType) {
     case NodeType_2.Document:
-      node = new Document();
+      node = doc.implementation.createDocument(null, '', null);
       break;
     case NodeType_2.DocumentType:
-      node = document.implementation.createDocumentType(
+      node = doc.implementation.createDocumentType(
         (rrNode as IRRDocumentType).name,
         (rrNode as IRRDocumentType).publicId,
         (rrNode as IRRDocumentType).systemId,
@@ -682,21 +830,38 @@ export function createOrGetNode(
       let tagName = (rrNode as IRRElement).tagName.toLowerCase();
       tagName = SVGTagMap[tagName] || tagName;
       if (sn && 'isSVG' in sn && sn?.isSVG) {
-        node = document.createElementNS(NAMESPACES['svg'], tagName);
-      } else node = document.createElement((rrNode as IRRElement).tagName);
+        node = doc.createElementNS(NAMESPACES['svg'], tagName);
+      } else node = doc.createElement((rrNode as IRRElement).tagName);
       break;
     }
     case NodeType_2.Text:
-      node = document.createTextNode((rrNode as IRRText).data);
+      node = doc.createTextNode((rrNode as IRRText).data);
       break;
     case NodeType_2.Comment:
-      node = document.createComment((rrNode as IRRComment).data);
+      node = doc.createComment((rrNode as IRRComment).data);
       break;
     case NodeType_2.CDATA:
-      node = document.createCDATASection((rrNode as IRRCDATASection).data);
+      node = doc.createCDATASection((rrNode as IRRCDATASection).data);
       break;
   }
 
+  if (previous && crossDocument) {
+    for (const { styleElement, virtualStyle, rules } of collectStyleRules(
+      previous,
+      domMirror,
+      rrnodeMirror,
+      true,
+    )) {
+      replacementStyleRules.set(virtualStyle, {
+        text: styleElement.textContent,
+        rules,
+      });
+    }
+    // A fresh node, unlike an adopted one, belongs to the target realm.
+    // Retire nested documents before detaching their iframes clears them.
+    domMirror.removeNodeFromMap(previous, true);
+    previous.parentNode?.removeChild(previous);
+  }
   if (sn) domMirror.add(node, { ...sn });
   try {
     createdNodeSet?.add(node);

@@ -46,6 +46,77 @@ describe('rebuild', function () {
     cache = createCache();
   });
 
+  it('omits handler and script URL attributes without changing ordinary attributes', () => {
+    const node = buildNodeWithSN(
+      {
+        id: 1,
+        tagName: 'a',
+        type: NodeType.Element,
+        isSVG: true,
+        attributes: {
+          OnFocus: '',
+          onclick: '',
+          href: '  JaVa\tScript:',
+          'xlink:href': '#icon',
+          'data-label': 'javascript:',
+        },
+        childNodes: [],
+      },
+      { doc: document, mirror, cache, hackCss: false },
+    ) as Element;
+    _expect(node.getAttributeNames().sort()).toEqual([
+      'data-label',
+      'xlink:href',
+    ]);
+    _expect(node.getAttributeNS('http://www.w3.org/1999/xlink', 'href')).toBe(
+      '#icon',
+    );
+  });
+
+  it.each([
+    'vbscript:',
+    'data:text/html,',
+    'data:application/javascript,',
+    'data:image/svg+xml,',
+  ])('omits unsupported document URL %s', (src) => {
+    const frame = buildNodeWithSN(
+      {
+        id: 1,
+        tagName: 'iframe',
+        type: NodeType.Element,
+        attributes: { src, sandbox: '' },
+        childNodes: [],
+      },
+      { doc: document, mirror, cache, hackCss: false },
+    ) as Element;
+    _expect(frame.hasAttribute('src')).toBe(false);
+    _expect(frame.getAttribute('sandbox')).toBe('');
+  });
+
+  it.each([
+    ['body', 'background', 'data:image/png;base64,', true],
+    ['table', 'background', 'data:image/jpeg;base64,', true],
+    ['td', 'background', 'data:image/gif;base64,', true],
+    ['object', 'data', 'data:image/png;base64,', true],
+    ['embed', 'src', 'data:image/webp;base64,', true],
+    ['object', 'data', 'data:image/svg+xml,', false],
+    ['embed', 'src', 'data:image/svg+xml,', false],
+    ['object', 'data', 'data:text/html,', false],
+    ['embed', 'src', 'data:text/html,', false],
+  ])('checks %s.%s for %s', (tagName, name, url, allowed) => {
+    const node = buildNodeWithSN(
+      {
+        id: 1,
+        tagName,
+        type: NodeType.Element,
+        attributes: { [name]: url },
+        childNodes: [],
+      },
+      { doc: document, mirror, cache, hackCss: false },
+    ) as Element;
+    _expect(node.getAttribute(name)).toBe(allowed ? url : null);
+  });
+
   describe('rr_dataURL', function () {
     it('should rebuild dataURL', function () {
       const dataURI =

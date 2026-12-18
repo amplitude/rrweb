@@ -461,19 +461,33 @@ describe('diff algorithm for rrdom', () => {
       vi.restoreAllMocks();
     });
 
-    it('can diff properties for canvas', async () => {
-      const element = document.createElement('canvas');
+    it('filters incoming attributes and preserves ordinary updates and removals', () => {
+      const element = document.createElement('a');
+      element.setAttribute('href', '#old');
+      element.setAttribute('title', 'old');
+      const rrDocument = new RRDocument();
+      const link = rrDocument.createElement('a');
+      link.attributes = { href: 'JavaScript:', OnFocus: '', id: 'new' };
+      diff(element, link, replayer);
+      expect(element.getAttributeNames()).toEqual(['id']);
+      expect(element.id).toBe('new');
+    });
+
+    it('creates both canvas images in the canvas document', () => {
+      const doc = document.implementation.createHTMLDocument();
+      const element = doc.createElement('canvas');
       const rrDocument = new RRDocument();
       const rrCanvas = rrDocument.createElement('canvas');
       const sn = Object.assign({}, elementSn, { tagName: 'canvas' });
       rrDocument.mirror.add(rrCanvas, sn);
       rrCanvas.attributes['rr_dataURL'] = 'data:image/png;base64,';
+      rrCanvas.rr_dataURL = 'data:image/png;base64,';
 
-      vi.spyOn(document, 'createElement');
+      const create = vi.spyOn(doc, 'createElement');
 
       diff(element, rrCanvas, replayer);
-      expect(document.createElement).toHaveBeenCalledWith('img');
-      vi.restoreAllMocks();
+      expect(create.mock.calls).toEqual([['img'], ['img']]);
+      create.mockRestore();
     });
 
     it('can omit srcdoc attribute of iframe element', () => {
@@ -491,6 +505,22 @@ describe('diff algorithm for rrdom', () => {
   });
 
   describe('diff children', () => {
+    it('creates replacements and their children in the target document before insertion', () => {
+      const doc = document.implementation.createHTMLDocument();
+      const old = doc.body.appendChild(doc.createElement('div'));
+      const rrDocument = new RRDocument();
+      const replacement = rrDocument.createElement('section');
+      replacement.appendChild(rrDocument.createTextNode('sample'));
+      const createElement = vi.spyOn(doc, 'createElement');
+      const createText = vi.spyOn(doc, 'createTextNode');
+      diff(old, replacement, replayer);
+      expect(createElement).toHaveBeenCalledWith('SECTION');
+      expect(createText).toHaveBeenCalledWith('sample');
+      expect(doc.body.innerHTML).toBe('<section>sample</section>');
+      createElement.mockRestore();
+      createText.mockRestore();
+    });
+
     it('append elements', () => {
       const node = createTree(
         {
@@ -1244,13 +1274,8 @@ describe('diff algorithm for rrdom', () => {
       expect(rules(style)).toEqual(['button {color: black;}']);
     });
 
-    /**
-     * Builds `<body>` from `bodyHtml`, lets `setup` add a CSSOM-only rule to a
-     * <style> inside #moved, then diffs <body> into the order other, moved.
-     * Runs in a real browser: JSDOM does not build sheets for <style> in shadow
-     * roots or SVG.
-     */
-    async function moveAndReadRules(bodyHtml: string, setup: string) {
+    // JSDOM does not build sheets for <style> in shadow roots or SVG.
+    async function evaluateStyles(script: string) {
       const browser = await puppeteer.launch({
         headless: 'new',
         args: ['--no-sandbox', '--disable-setuid-sandbox'],
@@ -1264,7 +1289,15 @@ describe('diff algorithm for rrdom', () => {
             'utf8',
           ),
         );
-        return await page.evaluate(`
+        return await page.evaluate(script);
+      } finally {
+        await page.close();
+        await browser.close();
+      }
+    }
+
+    async function moveAndReadRules(bodyHtml: string, setup: string) {
+      return evaluateStyles(`
           document.write(
             '<!DOCTYPE html><html><head></head><body>' +
               ${JSON.stringify(bodyHtml)} +
@@ -1301,12 +1334,65 @@ describe('diff algorithm for rrdom', () => {
             before,
             after: rules(),
           });
-        `);
-      } finally {
-        await page.close();
-        await browser.close();
-      }
+      `);
     }
+
+    it.each(['connected', 'deferred'])(
+      'restores CSSOM before applying queued mutations to %s cross-document replacements',
+      async (mode) => {
+        const result = await evaluateStyles(`
+        const host = document.body.appendChild(document.createElement('div'));
+        const light = host.appendChild(document.createElement('style'));
+        const changed = host.appendChild(document.createElement('style'));
+        const shadow = host.attachShadow({ mode: 'open' });
+        const shadowStyle = shadow.appendChild(document.createElement('style'));
+        light.textContent = shadowStyle.textContent = changed.textContent = '.original { color: red; }';
+        light.sheet.deleteRule(0);
+        shadowStyle.sheet.insertRule('.added { color: blue; }', 1);
+        const mirror = rrdom.createMirror();
+        mirror.add(host, { id: 1, type: 2, tagName: 'div' });
+        mirror.add(light, { id: 2, type: 2, tagName: 'style' });
+        mirror.add(shadowStyle, { id: 3, type: 2, tagName: 'style' });
+        mirror.add(changed, { id: 4, type: 2, tagName: 'style' });
+        const virtual = rrdom.buildFromDom(document, mirror);
+        const moved = virtual.mirror.getNode(1);
+        const body = virtual.createElement('body');
+        virtual.body.removeChild(moved);
+        body.appendChild(moved);
+        virtual.mirror.getNode(3).rules.push({ source: 8 });
+        virtual.mirror.getNode(4).firstChild.data = '.changed { color: green; }';
+
+        const frame = document.body.appendChild(document.createElement('iframe'));
+        const deferred = ${mode === 'deferred'};
+        const destination = deferred ? frame.contentDocument.createElement('body') : frame.contentDocument.body;
+        const replayer = {
+          mirror,
+          applyStyleSheetMutation: (_, sheet) =>
+            sheet.insertRule('.queued { color: green; }', sheet.cssRules.length),
+        };
+        rrdom.diff(destination, body, replayer, virtual.mirror);
+        if (deferred) {
+          frame.contentDocument.body.replaceWith(destination);
+          rrdom.applyDeferredStyles(destination, replayer);
+          rrdom.applyDeferredStyles(destination, replayer);
+        }
+        const replacement = destination.firstChild;
+        const selectors = (style) => Array.from(style.sheet.cssRules, r => r.selectorText);
+        ({
+          replaced: replacement !== host && !host.isConnected,
+          light: selectors(replacement.firstChild),
+          changed: selectors(replacement.lastChild),
+          shadow: selectors(replacement.shadowRoot.firstChild),
+        });
+      `);
+        expect(result).toEqual({
+          replaced: true,
+          light: [],
+          changed: ['.changed'],
+          shadow: ['.original', '.added', '.queued'],
+        });
+      },
+    );
 
     it('keeps CSSOM-only rules inside the shadow tree of a moved host', async () => {
       const result = await moveAndReadRules(
@@ -1836,6 +1922,108 @@ describe('diff algorithm for rrdom', () => {
   });
 
   describe('create or get a Node', () => {
+    it('retires a replaced document and its descendants even without an ownerDocument', () => {
+      const previous = document.implementation.createHTMLDocument();
+      const virtual = new RRDocument();
+      const meta = getDefaultSN(virtual, 1);
+      mirror.add(previous, meta);
+      mirror.add(previous.body, { ...elementSn, id: 2 });
+      virtual.mirror.add(virtual, meta);
+      const replacement = createOrGetNode(
+        virtual,
+        mirror,
+        virtual.mirror,
+        document,
+      );
+      expect(replacement).not.toBe(previous);
+      expect(mirror.getNode(1)).toBe(replacement);
+      expect(mirror.getNode(2)).toBeNull();
+      expect(mirror.getId(previous)).toBe(-1);
+      expect(mirror.getId(previous.body)).toBe(-1);
+    });
+
+    it('retires shadow and iframe descendants before detaching the old subtree', () => {
+      const host = document.createElement('div');
+      document.body.appendChild(host);
+      const shadow = host.attachShadow({ mode: 'open' });
+      const child = shadow.appendChild(document.createElement('span'));
+      const frame = host.appendChild(document.createElement('iframe'));
+      const frameDoc = frame.contentDocument!;
+      const nested = frameDoc.body.appendChild(frameDoc.createElement('p'));
+      mirror.add(host, elementSn);
+      const rrDocument = new RRDocument();
+      buildFromDom(document, mirror, rrDocument);
+      const descendants = [shadow, child, frame, frameDoc, nested].map(
+        (node) => {
+          const id = mirror.getId(node);
+          expect(mirror.getNode(id)).toBe(node);
+          return { node, id };
+        },
+      );
+
+      const replacement = createOrGetNode(
+        rrDocument.mirror.getNode(elementSn.id)!,
+        mirror,
+        rrDocument.mirror,
+        document.implementation.createHTMLDocument(),
+      );
+
+      expect(mirror.getNode(elementSn.id)).toBe(replacement);
+      for (const { node, id } of descendants) {
+        expect(mirror.getNode(id)).toBeNull();
+        expect(mirror.getId(node)).toBe(-1);
+      }
+    });
+
+    it('retires the old subtree when a node moves between documents', () => {
+      const destination = document.implementation.createHTMLDocument();
+      const rrDocument = new RRDocument();
+      const tree: ElementType = {
+        tagName: 'div',
+        id: 1,
+        children: [{ tagName: 'span', id: 2 }],
+      };
+      const previous = createTree(tree, undefined, mirror) as Node;
+      document.body.appendChild(previous);
+      const virtual = createTree(tree, rrDocument) as RRNode;
+      const replacement = createOrGetNode(
+        virtual,
+        mirror,
+        rrDocument.mirror,
+        destination,
+      );
+      destination.body.appendChild(replacement);
+      diff(replacement, virtual, replayer, rrDocument.mirror);
+
+      expect(document.body.childNodes).toHaveLength(0);
+      expect(mirror.getId(previous)).toBe(-1);
+      expect(mirror.getId(previous.firstChild)).toBe(-1);
+      // Subsequent cleanup of the old tree must not evict the live nodes.
+      mirror.removeNodeFromMap(previous);
+      expect(mirror.getNode(1)).toBe(destination.body.firstChild);
+      expect(mirror.getNode(2)).toBe(destination.querySelector('span'));
+    });
+
+    it('uses the supplied document even if another document has the same node ID', () => {
+      const doc = document.implementation.createHTMLDocument();
+      const rrDocument = new RRDocument();
+      const nodes = [
+        rrDocument.createElement('span'),
+        rrDocument.createTextNode('text'),
+        rrDocument.createComment('comment'),
+        rrDocument.createDocumentType('html', '', ''),
+      ];
+      nodes.forEach((node, id) => {
+        rrDocument.mirror.add(node, getDefaultSN(node, id));
+        const previous = createOrGetNode(node, mirror, rrDocument.mirror);
+        const result = createOrGetNode(node, mirror, rrDocument.mirror, doc);
+        expect(result).not.toBe(previous);
+        expect(result.ownerDocument).toBe(doc);
+        expect(mirror.getNode(id)).toBe(result);
+        expect(createOrGetNode(node, mirror, rrDocument.mirror)).toBe(result);
+      });
+    });
+
     it('create a real HTML element from RRElement', () => {
       const rrDocument = new RRDocument();
       const rrNode = rrDocument.createElement('DIV');

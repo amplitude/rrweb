@@ -1,7 +1,7 @@
 import { createMirror as createNodeMirror } from '@amplitude/rrweb-snapshot';
 import type { Mirror as NodeMirror } from '@amplitude/rrweb-snapshot';
 import { NodeType as NodeType_2 } from '@amplitude/rrweb-types';
-import { nodesBuiltFromDom } from './diff';
+import { nodesBuiltFromDom, resumeDeferredStyle } from './diff';
 import type {
   IMirror,
   serializedNodeWithId,
@@ -247,6 +247,11 @@ export function buildFromNode(
       const elementNode = node as HTMLElement;
       const tagName = getValidTagName(elementNode);
       rrNode = rrdom.createElement(tagName);
+      if (tagName === 'STYLE')
+        resumeDeferredStyle(
+          elementNode as HTMLStyleElement,
+          rrNode as RRStyleElement,
+        );
       const rrElement = rrNode as IRRElement;
       for (const { name, value } of Array.from(elementNode.attributes)) {
         rrElement.attributes[name] = value;
@@ -302,9 +307,18 @@ export function buildFromDom(
   domMirror: NodeMirror = createNodeMirror(),
   rrdom: IRRDocument = new RRDocument(),
 ) {
-  function walk(node: Node, parentRRNode: IRRNode | null) {
+  buildFromSubtree(dom, domMirror, rrdom);
+  return rrdom;
+}
+
+export function buildFromSubtree(
+  dom: Node,
+  domMirror: NodeMirror,
+  rrdom: IRRDocument,
+) {
+  function walk(node: Node, parentRRNode: IRRNode | null): IRRNode | null {
     const rrNode = buildFromNode(node, rrdom, domMirror, parentRRNode);
-    if (rrNode === null) return;
+    if (rrNode === null) return null;
     if (
       // if the parentRRNode isn't a RRIFrameElement
       parentRRNode?.nodeName !== 'IFRAME' &&
@@ -333,9 +347,9 @@ export function buildFromDom(
         walk((node as HTMLElement).shadowRoot!, rrNode);
       node.childNodes.forEach((childNode) => walk(childNode, rrNode));
     }
+    return rrNode;
   }
-  walk(dom, null);
-  return rrdom;
+  return walk(dom, null);
 }
 
 export function createMirror(): Mirror {
@@ -487,5 +501,11 @@ function walk(node: IRRNode, mirror: IMirror<IRRNode>, blankSpace: string) {
 
 export { RRNode };
 
-export { diff, createOrGetNode, type ReplayerHandler } from './diff';
+export {
+  diff,
+  createOrGetNode,
+  applyDeferredStyles,
+  deferStyleMutation,
+  type ReplayerHandler,
+} from './diff';
 export * from './document';
