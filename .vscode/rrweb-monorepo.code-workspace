@@ -79,8 +79,8 @@
     }
   ],
   "settings": {
-    "vitest.workspaceConfig": "../vitest.workspace.ts",
-    "vitest.commandLine": "yarn vitest",
+    "vitest.rootConfig": "../vitest.workspace.ts",
+    "vitest.commandLine": "pnpm exec vitest",
     "jest.disabledWorkspaceFolders": [
       " rrweb monorepo",
       "rrweb (package)",

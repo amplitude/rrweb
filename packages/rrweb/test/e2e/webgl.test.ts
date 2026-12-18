@@ -1,3 +1,4 @@
+import { setTimeout as delay } from 'node:timers/promises';
 import type { eventWithTime } from '@amplitude/rrweb-types';
 import * as fs from 'fs';
 import { toMatchImageSnapshot } from 'jest-image-snapshot';
@@ -94,7 +95,7 @@ describe('e2e webgl', () => {
 
     const frameImage = await page!.screenshot();
     await waitForRAF(page);
-    expect(frameImage).toMatchImageSnapshot();
+    expect(Buffer.from(frameImage)).toMatchImageSnapshot();
   });
 
   it('will record and replay a webgl image', async () => {
@@ -106,7 +107,7 @@ describe('e2e webgl', () => {
     );
 
     await waitForRAF(page);
-    await page.waitForTimeout(100);
+    await delay(100);
     const snapshots: eventWithTime[] = (await page.evaluate(
       'window.snapshots',
     )) as eventWithTime[];
@@ -130,6 +131,6 @@ describe('e2e webgl', () => {
     await waitForRAF(page);
 
     const frameImage = await page!.screenshot();
-    expect(frameImage).toMatchImageSnapshot();
+    expect(Buffer.from(frameImage)).toMatchImageSnapshot();
   });
 });
