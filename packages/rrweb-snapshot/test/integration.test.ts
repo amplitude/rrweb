@@ -102,7 +102,7 @@ describe('integration tests', function (this: ISuite) {
     server = await startServer();
     serverURL = getServerURL(server);
     browser = await puppeteer.launch({
-      headless: true,
+      headless: 'new',
       // headless: false,
       args: ['--no-sandbox', '--disable-setuid-sandbox'],
     });
@@ -260,8 +260,9 @@ iframe.contentDocument.querySelector('center').clientHeight
 
   it('correctly saves cross-origin images offline', async () => {
     const page: puppeteer.Page = await browser.newPage();
-    // Keep both origins local: Chrome blocks loopback requests from about:blank.
-    await page.goto(serverURL.replace('localhost', '127.0.0.1'));
+    await page.goto('about:blank', {
+      waitUntil: 'load',
+    });
     await page.setContent(
       `
 <html xmlns="http://www.w3.org/1999/xhtml">
@@ -283,10 +284,7 @@ iframe.contentDocument.querySelector('center').clientHeight
         inlineImages: true,
         inlineStylesheet: false
     })`);
-    // Setting crossOrigin reloads the image and mutates the snapshot asynchronously.
-    await page.waitForFunction(
-      `snapshot.childNodes[0].childNodes[1].childNodes.some(cn => cn.attributes?.rr_dataURL)`,
-    );
+    await waitForRAF(page); // need a small wait, as after the crossOrigin="anonymous" change, the snapshot triggers a reload of the image (after which, the snapshot is mutated)
     const bodyChildren = (await page.evaluate(`
       snapshot.childNodes[0].childNodes[1].childNodes.filter((cn) => cn.type === 2);
 `)) as any[];
@@ -438,7 +436,7 @@ describe('iframe integration tests', function (this: ISuite) {
     server = await startServer();
     serverURL = getServerURL(server);
     browser = await puppeteer.launch({
-      headless: true,
+      headless: 'new',
       // headless: false,
       args: ['--no-sandbox', '--disable-setuid-sandbox'],
     });
@@ -484,7 +482,7 @@ describe('dialog integration tests', function (this: ISuite) {
     server = await startServer();
     serverURL = getServerURL(server);
     browser = await puppeteer.launch({
-      headless: true,
+      headless: 'new',
       // headless: false,
       args: ['--no-sandbox', '--disable-setuid-sandbox'],
     });
@@ -532,7 +530,7 @@ describe('shadow DOM integration tests', function (this: ISuite) {
     server = await startServer();
     serverURL = getServerURL(server);
     browser = await puppeteer.launch({
-      headless: true,
+      headless: 'new',
       // headless: false,
       args: ['--no-sandbox', '--disable-setuid-sandbox'],
     });

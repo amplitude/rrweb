@@ -31,16 +31,15 @@
     "eslint-plugin-jest": "^27.6.0",
     "eslint-plugin-tsdoc": "^0.2.17",
     "happy-dom": "^14.12.0",
-    "markdownlint": "^0.42.2",
-    "markdownlint-cli": "^0.50.1",
+    "markdownlint": "^0.25.1",
+    "markdownlint-cli": "^0.31.1",
     "prettier": "2.8.4",
     "conventional-changelog-conventionalcommits": "^8.0.0",
-    "lerna": "^9.0.7",
+    "lerna": "^8.1.9",
     "turbo": "^2.0.4",
     "typescript": "^5.4.5",
-    "vite": "^6.4.6",
-    "vite-plugin-dts": "^3.9.1",
-    "vitest": "^4.1.12"
+    "vite": "^6",
+    "vite-plugin-dts": "^3.9.1"
   },
   "scripts": {
     "postinstall": "pnpm --recursive rebuild puppeteer",
@@ -66,15 +65,7 @@
     "overrides": {
       "cssom": "https://registry.npmjs.org/rrweb-cssom/-/rrweb-cssom-0.6.0.tgz",
       "@types/dom-webcodecs": "0.1.5",
-      "cross-spawn@7": "^7.1.1",
-      "js-yaml@3": "^3.15.2",
-      "js-yaml@4": "^4.3.2",
-      "lerna>tar": "^7.5.24",
-      "node-forge@1": "^1.4.1",
-      "postcss@8": "^8.5.32",
-      "rollup@4": "^4.59.0",
-      "typescript": "5.4.5",
-      "ws@7": "^7.5.14"
+      "typescript": "5.4.5"
     }
   },
   "browserslist": [

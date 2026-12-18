@@ -128,7 +128,7 @@ describe('dialog', () => {
           .replace(/ /g, '-')
           .replace(/showModal/g, 'show-modal');
         const imageFileName = `${defaultImageFilePrefix}-${kebabCaseName}`;
-        expect(Buffer.from(frameImage)).toMatchImageSnapshot({
+        expect(frameImage).toMatchImageSnapshot({
           customSnapshotIdentifier: imageFileName,
           failureThreshold: 0.05,
           failureThresholdType: 'percent',
@@ -148,7 +148,7 @@ describe('dialog', () => {
     await waitForRAF(page);
 
     const frameImage = await page!.screenshot();
-    expect(Buffer.from(frameImage)).toMatchImageSnapshot({
+    expect(frameImage).toMatchImageSnapshot({
       failureThreshold: 0.05,
       failureThresholdType: 'percent',
     });

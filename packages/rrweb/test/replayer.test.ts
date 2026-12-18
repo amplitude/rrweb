@@ -1,4 +1,3 @@
-import { setTimeout as delay } from 'node:timers/promises';
 import {
   EventType,
   IncrementalSource,
@@ -1315,7 +1314,7 @@ describe('replayer', function () {
       const replayer = new Replayer(events);
       replayer.play();
     `);
-    await delay(50);
+    await page.waitForTimeout(50);
 
     await assertDomSnapshot(page);
   });
@@ -1329,7 +1328,7 @@ describe('replayer', function () {
       replayer.addEvent(events[events.length-2]);
       replayer.addEvent(events[events.length-1]);
     `);
-    await delay(50);
+    await page.waitForTimeout(50);
 
     await assertDomSnapshot(page);
   });
@@ -1358,7 +1357,7 @@ describe('replayer', function () {
       var replayer = new Replayer(events,{showDebug:true});
       replayer.play();
     `);
-    await delay(600);
+    await page.waitForTimeout(600);
     const iframe = await page.$('iframe');
     const contentDocument = await iframe!.contentFrame()!;
     const colorRGBMap = {
@@ -1601,7 +1600,7 @@ describe('replayer', function () {
       var replayer = new Replayer(events, { showDebug: true });
       replayer.play();
     `);
-    await delay(300);
+    await page.waitForTimeout(300);
     const iframe = await page.$('iframe');
     const contentDocument = await iframe!.contentFrame()!;
 
@@ -1645,7 +1644,7 @@ describe('replayer', function () {
       var replayer = new Replayer(events, { showDebug: true });
       replayer.play();
     `);
-    await delay(700);
+    await page.waitForTimeout(700);
     const iframe = await page.$('iframe');
     const contentDocument = await iframe!.contentFrame()!;
 
@@ -1707,7 +1706,7 @@ describe('replayer', function () {
       var replayer = new Replayer(events, { showDebug: true });
       replayer.play();
     `);
-    await delay(300);
+    await page.waitForTimeout(300);
     const iframe = await page.$('iframe');
     const contentDocument = await iframe!.contentFrame()!;
 
@@ -1736,7 +1735,7 @@ describe('replayer', function () {
       var replayer = new Replayer(events, { useVirtualDom: true });
       replayer.pause(500);
     `);
-    await delay(300);
+    await page.waitForTimeout(300);
     const iframe = await page.$('iframe');
     const contentDocument = await iframe!.contentFrame()!;
 
@@ -1763,7 +1762,7 @@ describe('replayer', function () {
       var replayer = new Replayer(events, { showDebug: true });
       replayer.play();
     `);
-    await delay(300);
+    await page.waitForTimeout(300);
     const iframe = await page.$('iframe');
     const contentDocument = await iframe!.contentFrame()!;
 
@@ -1810,7 +1809,7 @@ describe('replayer', function () {
       var replayer = new Replayer(events, { showDebug: true });
       replayer.play();
     `);
-    await delay(300);
+    await page.waitForTimeout(300);
     const iframe = await page.$('iframe');
     const contentDocument = await iframe!.contentFrame()!;
 
@@ -1872,15 +1871,15 @@ describe('replayer', function () {
       replayer.pause(2000);
     `);
     // Wait for captureSeekCacheEntry's 0-delay timer to fire and serialize.
-    await delay(300);
+    await page.waitForTimeout(300);
 
     await page.evaluate('replayer.pause(3500);');
-    await delay(300);
+    await page.waitForTimeout(300);
 
     // Backward seek — applyEventsSynchronously consults seekCache and the
     // 2000ms entry wins (latest entry ≤ 2500ms target).
     await page.evaluate('replayer.pause(2500);');
-    await delay(300);
+    await page.waitForTimeout(300);
 
     const iframe = await page.$('iframe');
     const contentDocument = await iframe!.contentFrame()!;

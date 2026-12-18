@@ -8,7 +8,6 @@
     "tsBuildInfoFile": "./tsconfig.tsbuildinfo",
     "types": [
       // from tsconfig.base.json
-      "node",
       "vite/client",
       "@types/dom-mediacapture-transform",
       "@types/offscreencanvas",

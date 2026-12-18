@@ -47,7 +47,7 @@
     "@amplitude/rrweb-plugin-console-record": "workspace:^",
     "@amplitude/rrweb-types": "workspace:^",
     "typescript": "^5.4.5",
-    "vite": "^6.4.6",
+    "vite": "^6",
     "vite-plugin-dts": "^3.9.1"
   },
   "peerDependencies": {

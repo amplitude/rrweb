@@ -97,8 +97,7 @@ const setup = function (
 
   beforeEach(async () => {
     ctx.page = await ctx.browser.newPage();
-    // Use distinct loopback origins so Chrome allows local iframe requests.
-    await ctx.page.goto(ctx.serverURL.replace('localhost', '127.0.0.1'));
+    await ctx.page.goto('about:blank');
     await ctx.page.setContent(
       content.replace(/\{SERVER_URL\}/g, ctx.serverURL),
     );

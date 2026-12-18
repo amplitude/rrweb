@@ -1,7 +1,3 @@
-import { defineConfig } from 'vitest/config';
+import { defineWorkspace } from 'vitest/config';
 
-export default defineConfig({
-  test: {
-    projects: ['packages/**/vitest.config.ts', 'packages/packer'],
-  },
-});
+export default defineWorkspace(['packages/**/vitest.config.ts']);

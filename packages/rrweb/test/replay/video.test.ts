@@ -1,4 +1,3 @@
-import { setTimeout as delay } from 'node:timers/promises';
 import * as fs from 'fs';
 import * as path from 'path';
 import type * as puppeteer from 'puppeteer';
@@ -84,7 +83,7 @@ describe('video', () => {
 
     const frameImage = await page!.screenshot();
     await waitForRAF(page);
-    expect(Buffer.from(frameImage)).toMatchImageSnapshot({
+    expect(frameImage).toMatchImageSnapshot({
       failureThreshold: 0.05,
       failureThresholdType: 'percent',
     });
@@ -105,7 +104,7 @@ describe('video', () => {
 
     const frameImage = await page!.screenshot();
     await waitForRAF(page);
-    expect(Buffer.from(frameImage)).toMatchImageSnapshot({
+    expect(frameImage).toMatchImageSnapshot({
       failureThreshold: 0.05,
       failureThresholdType: 'percent',
     });
@@ -120,12 +119,12 @@ describe('video', () => {
     await waitForVideoTo('canplaythrough', page);
 
     // loading indicator lingers quite often
-    await delay(1000);
+    await page.waitForTimeout(1000);
 
     const frameImage = await page!.screenshot();
 
     await waitForRAF(page);
-    expect(Buffer.from(frameImage)).toMatchImageSnapshot({
+    expect(frameImage).toMatchImageSnapshot({
       failureThreshold: 0.05,
       failureThresholdType: 'percent',
     });
@@ -155,7 +154,7 @@ describe('video', () => {
 
     const frameImage = await page!.screenshot();
     await waitForRAF(page);
-    expect(Buffer.from(frameImage)).toMatchImageSnapshot({
+    expect(frameImage).toMatchImageSnapshot({
       failureThreshold: 0.05,
       failureThresholdType: 'percent',
     });

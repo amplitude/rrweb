@@ -1277,7 +1277,7 @@ describe('diff algorithm for rrdom', () => {
     // JSDOM does not build sheets for <style> in shadow roots or SVG.
     async function evaluateStyles(script: string) {
       const browser = await puppeteer.launch({
-        headless: true,
+        headless: 'new',
         args: ['--no-sandbox', '--disable-setuid-sandbox'],
       });
       const page = await browser.newPage();
@@ -1681,7 +1681,7 @@ describe('diff algorithm for rrdom', () => {
        * This test result executed in JSDom is different from that in real browser so we use puppeteer as test environment.
        */
       const browser = await puppeteer.launch({
-        headless: true,
+        headless: 'new',
         args: ['--no-sandbox', '--disable-setuid-sandbox'],
       });
       const page = await browser.newPage();

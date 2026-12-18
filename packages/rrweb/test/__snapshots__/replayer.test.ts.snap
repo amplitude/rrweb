@@ -1,11 +1,10 @@
 // Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
 
 exports[`replayer > can fast forward past StyleSheetRule changes on virtual elements 1`] = `
-"file-frame-2
+"file-frame-4
 <html>
   <head>
     <meta http-equiv=\\"Content-Type\\" content=\\"text/html; charset=UTF-8\\" />
-    <script src=\\"file-cid-0\\"></script>
   </head>
   <body>
     <div class=\\"replayer-wrapper\\">
@@ -28,105 +27,15 @@ exports[`replayer > can fast forward past StyleSheetRule changes on virtual elem
 </html>
 
 
-file-cid-0
-(()=>{
-function addCustomElement(def) {
-  if (def.is_autonomous) {
-      window.customElements.define(def.name, class extends HTMLElement{});
-  } else {
-    const templateElement = document.createElement(def.local_name);
-    const baseName = Object.getPrototypeOf(templateElement).constructor.name;
-    const ElementBase = window[baseName];
-    window.customElements.define(def.name, class extends ElementBase {},
-      {extends: def.local_name});
-  }
-}
-
-function addCustomElements(metadata) {
-  for (const def of metadata.custom_elements) {
-    try {
-      addCustomElement(def);
-    } catch (e) {
-      console.log(e);
-    }
-  }
-}
-
-function main(metadata) {
-  addCustomElements(metadata);
-}
-main({\\"custom_elements\\":[]});})();
-
-
-file-frame-3
+file-frame-5
 <!DOCTYPE html>
 <html lang=\\"en\\">
-  <style>
-    .rr-block {
-      background: currentcolor;
-    }
-
-    noscript {
-      display: none !important;
-    }
-
-    html.rrweb-paused *,
-    html.rrweb-paused ::before,
-    html.rrweb-paused ::after {
-      animation-play-state: paused !important;
-    }</style
-  ><head>
+  <head>
     <meta http-equiv=\\"Content-Type\\" content=\\"text/html; charset=UTF-8\\" />
-    <script src=\\"file-cid-1\\"></script>
-    <style data-jss=\\"\\" data-meta=\\"Col, Themed, Dynamic\\">
-      .css-added-at-400 {
-        padding: 1.3125rem;
-        flex: none;
-        width: 100%;
-      }
-    </style>
-    <style data-meta=\\"from full-snapshot, gets rule added at 500\\">
-      .css-added-at-200-overwritten-at-3000 {
-        opacity: 1;
-        transform: translateX(0px);
-      }
-
-      .css-added-at-500-overwritten-at-3000 {
-        border: 1px solid blue;
-      }
-    </style>
-    <style data-emotion=\\"css\\">
-      .css-added-at-200 {
-        position: fixed;
-        top: 0px;
-        right: 0px;
-        left: 4rem;
-        z-index: 15;
-        flex-shrink: 0;
-        height: 0.25rem;
-        overflow: hidden;
-        background-color: rgb(17, 171, 209);
-      }
-
-      .css-added-at-200.alt {
-        height: 0.25rem;
-        background-color: rgb(190, 232, 242);
-        opacity: 0;
-        transition: opacity 0.5s ease-in 0.1s;
-      }
-
-      .css-added-at-1000-deleted-at-2500 {
-        display: flex;
-        flex-direction: column;
-        min-width: 60rem;
-        min-height: 100vh;
-        color: blue;
-      }
-
-      .css-added-at-200.alt2 {
-        padding-left: 4rem;
-      }
-    </style>
+    <link rel=\\"stylesheet\\" type=\\"text/css\\" href=\\"file-cid-0\\" />
+    <link rel=\\"stylesheet\\" type=\\"text/css\\" href=\\"file-cid-1\\" />
+    <link rel=\\"stylesheet\\" type=\\"text/css\\" href=\\"file-cid-2\\" />
+    <link rel=\\"stylesheet\\" type=\\"text/css\\" href=\\"file-cid-3\\" />
   </head>
   <body>
     <a class=\\"css-added-at-1000-deleted-at-2500\\">string</a>
@@ -134,43 +43,48 @@ file-frame-3
 </html>
 
 
+file-cid-0
+@charset \\"utf-8\\";
+
+.rr-block { background: currentcolor; }
+
+noscript { display: none !important; }
+
+html.rrweb-paused *, html.rrweb-paused ::before, html.rrweb-paused ::after { animation-play-state: paused !important; }
+
+
 file-cid-1
-(()=>{
-function addCustomElement(def) {
-  if (def.is_autonomous) {
-      window.customElements.define(def.name, class extends HTMLElement{});
-  } else {
-    const templateElement = document.createElement(def.local_name);
-    const baseName = Object.getPrototypeOf(templateElement).constructor.name;
-    const ElementBase = window[baseName];
-    window.customElements.define(def.name, class extends ElementBase {},
-      {extends: def.local_name});
-  }
-}
+@charset \\"utf-8\\";
 
-function addCustomElements(metadata) {
-  for (const def of metadata.custom_elements) {
-    try {
-      addCustomElement(def);
-    } catch (e) {
-      console.log(e);
-    }
-  }
-}
+.css-added-at-400 { padding: 1.3125rem; flex: 0 0 auto; width: 100%; }
 
-function main(metadata) {
-  addCustomElements(metadata);
-}
-main({\\"custom_elements\\":[]});})();
+
+file-cid-2
+@charset \\"utf-8\\";
+
+.css-added-at-200-overwritten-at-3000 { opacity: 1; transform: translateX(0px); }
+
+.css-added-at-500-overwritten-at-3000 { border: 1px solid blue; }
+
+
+file-cid-3
+@charset \\"utf-8\\";
+
+.css-added-at-200 { position: fixed; top: 0px; right: 0px; left: 4rem; z-index: 15; flex-shrink: 0; height: 0.25rem; overflow: hidden; background-color: rgb(17, 171, 209); }
+
+.css-added-at-200.alt { height: 0.25rem; background-color: rgb(190, 232, 242); opacity: 0; transition: opacity 0.5s ease-in 0.1s; }
+
+.css-added-at-1000-deleted-at-2500 { display: flex; flex-direction: column; min-width: 60rem; min-height: 100vh; color: blue; }
+
+.css-added-at-200.alt2 { padding-left: 4rem; }
 "
 `;
 
 exports[`replayer > can fast forward past StyleSheetRule deletion on virtual elements 1`] = `
-"file-frame-2
+"file-frame-4
 <html>
   <head>
     <meta http-equiv=\\"Content-Type\\" content=\\"text/html; charset=UTF-8\\" />
-    <script src=\\"file-cid-0\\"></script>
   </head>
   <body>
     <div class=\\"replayer-wrapper\\">
@@ -193,97 +107,15 @@ exports[`replayer > can fast forward past StyleSheetRule deletion on virtual ele
 </html>
 
 
-file-cid-0
-(()=>{
-function addCustomElement(def) {
-  if (def.is_autonomous) {
-      window.customElements.define(def.name, class extends HTMLElement{});
-  } else {
-    const templateElement = document.createElement(def.local_name);
-    const baseName = Object.getPrototypeOf(templateElement).constructor.name;
-    const ElementBase = window[baseName];
-    window.customElements.define(def.name, class extends ElementBase {},
-      {extends: def.local_name});
-  }
-}
-
-function addCustomElements(metadata) {
-  for (const def of metadata.custom_elements) {
-    try {
-      addCustomElement(def);
-    } catch (e) {
-      console.log(e);
-    }
-  }
-}
-
-function main(metadata) {
-  addCustomElements(metadata);
-}
-main({\\"custom_elements\\":[]});})();
-
-
-file-frame-3
+file-frame-5
 <!DOCTYPE html>
 <html lang=\\"en\\" class=\\"rrweb-paused\\">
-  <style>
-    .rr-block {
-      background: currentcolor;
-    }
-
-    noscript {
-      display: none !important;
-    }
-
-    html.rrweb-paused *,
-    html.rrweb-paused ::before,
-    html.rrweb-paused ::after {
-      animation-play-state: paused !important;
-    }</style
-  ><head>
+  <head>
     <meta http-equiv=\\"Content-Type\\" content=\\"text/html; charset=UTF-8\\" />
-    <script src=\\"file-cid-1\\"></script>
-    <style data-jss=\\"\\" data-meta=\\"Col, Themed, Dynamic\\">
-      .css-added-at-400 {
-        padding: 1.3125rem;
-        flex: none;
-        width: 100%;
-      }
-    </style>
-    <style data-meta=\\"from full-snapshot, gets rule added at 500\\">
-      .css-added-at-200-overwritten-at-3000 {
-        opacity: 1;
-        transform: translateX(0px);
-      }
-
-      .css-added-at-500-overwritten-at-3000 {
-        border: 1px solid blue;
-      }
-    </style>
-    <style data-emotion=\\"css\\">
-      .css-added-at-200 {
-        position: fixed;
-        top: 0px;
-        right: 0px;
-        left: 4rem;
-        z-index: 15;
-        flex-shrink: 0;
-        height: 0.25rem;
-        overflow: hidden;
-        background-color: rgb(17, 171, 209);
-      }
-
-      .css-added-at-200.alt {
-        height: 0.25rem;
-        background-color: rgb(190, 232, 242);
-        opacity: 0;
-        transition: opacity 0.5s ease-in 0.1s;
-      }
-
-      .css-added-at-200.alt2 {
-        padding-left: 4rem;
-      }
-    </style>
+    <link rel=\\"stylesheet\\" type=\\"text/css\\" href=\\"file-cid-0\\" />
+    <link rel=\\"stylesheet\\" type=\\"text/css\\" href=\\"file-cid-1\\" />
+    <link rel=\\"stylesheet\\" type=\\"text/css\\" href=\\"file-cid-2\\" />
+    <link rel=\\"stylesheet\\" type=\\"text/css\\" href=\\"file-cid-3\\" />
   </head>
   <body>
     <a class=\\"css-added-at-1000-deleted-at-2500\\">string</a>
@@ -291,43 +123,46 @@ file-frame-3
 </html>
 
 
+file-cid-0
+@charset \\"utf-8\\";
+
+.rr-block { background: currentcolor; }
+
+noscript { display: none !important; }
+
+html.rrweb-paused *, html.rrweb-paused ::before, html.rrweb-paused ::after { animation-play-state: paused !important; }
+
+
 file-cid-1
-(()=>{
-function addCustomElement(def) {
-  if (def.is_autonomous) {
-      window.customElements.define(def.name, class extends HTMLElement{});
-  } else {
-    const templateElement = document.createElement(def.local_name);
-    const baseName = Object.getPrototypeOf(templateElement).constructor.name;
-    const ElementBase = window[baseName];
-    window.customElements.define(def.name, class extends ElementBase {},
-      {extends: def.local_name});
-  }
-}
+@charset \\"utf-8\\";
 
-function addCustomElements(metadata) {
-  for (const def of metadata.custom_elements) {
-    try {
-      addCustomElement(def);
-    } catch (e) {
-      console.log(e);
-    }
-  }
-}
+.css-added-at-400 { padding: 1.3125rem; flex: 0 0 auto; width: 100%; }
 
-function main(metadata) {
-  addCustomElements(metadata);
-}
-main({\\"custom_elements\\":[]});})();
+
+file-cid-2
+@charset \\"utf-8\\";
+
+.css-added-at-200-overwritten-at-3000 { opacity: 1; transform: translateX(0px); }
+
+.css-added-at-500-overwritten-at-3000 { border: 1px solid blue; }
+
+
+file-cid-3
+@charset \\"utf-8\\";
+
+.css-added-at-200 { position: fixed; top: 0px; right: 0px; left: 4rem; z-index: 15; flex-shrink: 0; height: 0.25rem; overflow: hidden; background-color: rgb(17, 171, 209); }
+
+.css-added-at-200.alt { height: 0.25rem; background-color: rgb(190, 232, 242); opacity: 0; transition: opacity 0.5s ease-in 0.1s; }
+
+.css-added-at-200.alt2 { padding-left: 4rem; }
 "
 `;
 
 exports[`replayer > can handle removing style elements 1`] = `
-"file-frame-2
+"file-frame-1
 <html>
   <head>
     <meta http-equiv=\\"Content-Type\\" content=\\"text/html; charset=UTF-8\\" />
-    <script src=\\"file-cid-0\\"></script>
   </head>
   <body>
     <div class=\\"replayer-wrapper\\">
@@ -350,97 +185,32 @@ exports[`replayer > can handle removing style elements 1`] = `
 </html>
 
 
-file-cid-0
-(()=>{
-function addCustomElement(def) {
-  if (def.is_autonomous) {
-      window.customElements.define(def.name, class extends HTMLElement{});
-  } else {
-    const templateElement = document.createElement(def.local_name);
-    const baseName = Object.getPrototypeOf(templateElement).constructor.name;
-    const ElementBase = window[baseName];
-    window.customElements.define(def.name, class extends ElementBase {},
-      {extends: def.local_name});
-  }
-}
-
-function addCustomElements(metadata) {
-  for (const def of metadata.custom_elements) {
-    try {
-      addCustomElement(def);
-    } catch (e) {
-      console.log(e);
-    }
-  }
-}
-
-function main(metadata) {
-  addCustomElements(metadata);
-}
-main({\\"custom_elements\\":[]});})();
-
-
-file-frame-3
+file-frame-2
 <html>
-  <style>
-    .rr-block {
-      background: currentcolor;
-    }
-
-    noscript {
-      display: none !important;
-    }
-
-    html.rrweb-paused *,
-    html.rrweb-paused ::before,
-    html.rrweb-paused ::after {
-      animation-play-state: paused !important;
-    }</style
-  ><head>
+  <head>
     <meta http-equiv=\\"Content-Type\\" content=\\"text/html; charset=UTF-8\\" />
-    <script src=\\"file-cid-1\\"></script>
+    <link rel=\\"stylesheet\\" type=\\"text/css\\" href=\\"file-cid-0\\" />
   </head>
   <body></body>
 </html>
 
 
-file-cid-1
-(()=>{
-function addCustomElement(def) {
-  if (def.is_autonomous) {
-      window.customElements.define(def.name, class extends HTMLElement{});
-  } else {
-    const templateElement = document.createElement(def.local_name);
-    const baseName = Object.getPrototypeOf(templateElement).constructor.name;
-    const ElementBase = window[baseName];
-    window.customElements.define(def.name, class extends ElementBase {},
-      {extends: def.local_name});
-  }
-}
+file-cid-0
+@charset \\"utf-8\\";
 
-function addCustomElements(metadata) {
-  for (const def of metadata.custom_elements) {
-    try {
-      addCustomElement(def);
-    } catch (e) {
-      console.log(e);
-    }
-  }
-}
+.rr-block { background: currentcolor; }
 
-function main(metadata) {
-  addCustomElements(metadata);
-}
-main({\\"custom_elements\\":[]});})();
+noscript { display: none !important; }
+
+html.rrweb-paused *, html.rrweb-paused ::before, html.rrweb-paused ::after { animation-play-state: paused !important; }
 "
 `;
 
 exports[`replayer > replays same timestamp events in correct order (with addAction) 1`] = `
-"file-frame-2
+"file-frame-1
 <html>
   <head>
     <meta http-equiv=\\"Content-Type\\" content=\\"text/html; charset=UTF-8\\" />
-    <script src=\\"file-cid-0\\"></script>
   </head>
   <body>
     <div class=\\"replayer-wrapper\\">
@@ -463,56 +233,12 @@ exports[`replayer > replays same timestamp events in correct order (with addActi
 </html>
 
 
-file-cid-0
-(()=>{
-function addCustomElement(def) {
-  if (def.is_autonomous) {
-      window.customElements.define(def.name, class extends HTMLElement{});
-  } else {
-    const templateElement = document.createElement(def.local_name);
-    const baseName = Object.getPrototypeOf(templateElement).constructor.name;
-    const ElementBase = window[baseName];
-    window.customElements.define(def.name, class extends ElementBase {},
-      {extends: def.local_name});
-  }
-}
-
-function addCustomElements(metadata) {
-  for (const def of metadata.custom_elements) {
-    try {
-      addCustomElement(def);
-    } catch (e) {
-      console.log(e);
-    }
-  }
-}
-
-function main(metadata) {
-  addCustomElements(metadata);
-}
-main({\\"custom_elements\\":[]});})();
-
-
-file-frame-3
+file-frame-2
 <!DOCTYPE html>
 <html lang=\\"en\\">
-  <style>
-    .rr-block {
-      background: currentcolor;
-    }
-
-    noscript {
-      display: none !important;
-    }
-
-    html.rrweb-paused *,
-    html.rrweb-paused ::before,
-    html.rrweb-paused ::after {
-      animation-play-state: paused !important;
-    }</style
-  ><head>
+  <head>
     <meta http-equiv=\\"Content-Type\\" content=\\"text/html; charset=UTF-8\\" />
-    <script src=\\"file-cid-1\\"></script>
+    <link rel=\\"stylesheet\\" type=\\"text/css\\" href=\\"file-cid-0\\" />
   </head>
   <body>
     <span>Final - correct</span>
@@ -520,43 +246,22 @@ file-frame-3
 </html>
 
 
-file-cid-1
-(()=>{
-function addCustomElement(def) {
-  if (def.is_autonomous) {
-      window.customElements.define(def.name, class extends HTMLElement{});
-  } else {
-    const templateElement = document.createElement(def.local_name);
-    const baseName = Object.getPrototypeOf(templateElement).constructor.name;
-    const ElementBase = window[baseName];
-    window.customElements.define(def.name, class extends ElementBase {},
-      {extends: def.local_name});
-  }
-}
+file-cid-0
+@charset \\"utf-8\\";
 
-function addCustomElements(metadata) {
-  for (const def of metadata.custom_elements) {
-    try {
-      addCustomElement(def);
-    } catch (e) {
-      console.log(e);
-    }
-  }
-}
+.rr-block { background: currentcolor; }
 
-function main(metadata) {
-  addCustomElements(metadata);
-}
-main({\\"custom_elements\\":[]});})();
+noscript { display: none !important; }
+
+html.rrweb-paused *, html.rrweb-paused ::before, html.rrweb-paused ::after { animation-play-state: paused !important; }
 "
 `;
 
 exports[`replayer > replays same timestamp events in correct order 1`] = `
-"file-frame-2
+"file-frame-1
 <html>
   <head>
     <meta http-equiv=\\"Content-Type\\" content=\\"text/html; charset=UTF-8\\" />
-    <script src=\\"file-cid-0\\"></script>
   </head>
   <body>
     <div class=\\"replayer-wrapper\\">
@@ -579,56 +284,12 @@ exports[`replayer > replays same timestamp events in correct order 1`] = `
 </html>
 
 
-file-cid-0
-(()=>{
-function addCustomElement(def) {
-  if (def.is_autonomous) {
-      window.customElements.define(def.name, class extends HTMLElement{});
-  } else {
-    const templateElement = document.createElement(def.local_name);
-    const baseName = Object.getPrototypeOf(templateElement).constructor.name;
-    const ElementBase = window[baseName];
-    window.customElements.define(def.name, class extends ElementBase {},
-      {extends: def.local_name});
-  }
-}
-
-function addCustomElements(metadata) {
-  for (const def of metadata.custom_elements) {
-    try {
-      addCustomElement(def);
-    } catch (e) {
-      console.log(e);
-    }
-  }
-}
-
-function main(metadata) {
-  addCustomElements(metadata);
-}
-main({\\"custom_elements\\":[]});})();
-
-
-file-frame-3
+file-frame-2
 <!DOCTYPE html>
 <html lang=\\"en\\">
-  <style>
-    .rr-block {
-      background: currentcolor;
-    }
-
-    noscript {
-      display: none !important;
-    }
-
-    html.rrweb-paused *,
-    html.rrweb-paused ::before,
-    html.rrweb-paused ::after {
-      animation-play-state: paused !important;
-    }</style
-  ><head>
+  <head>
     <meta http-equiv=\\"Content-Type\\" content=\\"text/html; charset=UTF-8\\" />
-    <script src=\\"file-cid-1\\"></script>
+    <link rel=\\"stylesheet\\" type=\\"text/css\\" href=\\"file-cid-0\\" />
   </head>
   <body>
     <span>Final - correct</span>
@@ -636,33 +297,13 @@ file-frame-3
 </html>
 
 
-file-cid-1
-(()=>{
-function addCustomElement(def) {
-  if (def.is_autonomous) {
-      window.customElements.define(def.name, class extends HTMLElement{});
-  } else {
-    const templateElement = document.createElement(def.local_name);
-    const baseName = Object.getPrototypeOf(templateElement).constructor.name;
-    const ElementBase = window[baseName];
-    window.customElements.define(def.name, class extends ElementBase {},
-      {extends: def.local_name});
-  }
-}
+file-cid-0
+@charset \\"utf-8\\";
 
-function addCustomElements(metadata) {
-  for (const def of metadata.custom_elements) {
-    try {
-      addCustomElement(def);
-    } catch (e) {
-      console.log(e);
-    }
-  }
-}
+.rr-block { background: currentcolor; }
 
-function main(metadata) {
-  addCustomElements(metadata);
-}
-main({\\"custom_elements\\":[]});})();
+noscript { display: none !important; }
+
+html.rrweb-paused *, html.rrweb-paused ::before, html.rrweb-paused ::after { animation-play-state: paused !important; }
 "
 `;

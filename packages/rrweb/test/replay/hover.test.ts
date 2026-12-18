@@ -78,7 +78,7 @@ describe('replayer', function () {
       await waitForRAF(page);
 
       const image = await page.screenshot();
-      expect(Buffer.from(image)).toMatchImageSnapshot({
+      expect(image).toMatchImageSnapshot({
         failureThreshold: 0.05,
         failureThresholdType: 'percent',
       });

@@ -1,4 +1,3 @@
-import { setTimeout as delay } from 'node:timers/promises';
 import type { eventWithTime } from '@amplitude/rrweb-types';
 import * as fs from 'fs';
 import * as path from 'path';
@@ -72,7 +71,7 @@ describe('benchmark: mutation observer', () => {
     server = await startServer();
     browser = await launchPuppeteer({
       dumpio: true,
-      headless: true,
+      headless: 'new',
     });
   });
 
@@ -180,7 +179,7 @@ describe('benchmark: mutation observer', () => {
       });
       await loadPage();
       await getDuration();
-      await delay(1000);
+      await page.waitForTimeout(1000);
       await page.tracing.stop();
       await client.send('Emulation.setCPUThrottlingRate', { rate: 1 });
 
