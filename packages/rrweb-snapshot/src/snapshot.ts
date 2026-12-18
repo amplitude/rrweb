@@ -641,15 +641,19 @@ function serializeElementNode(
   }
   // form fields
   if (tagName === 'input' || tagName === 'textarea' || tagName === 'select') {
-    const value = (n as HTMLInputElement | HTMLTextAreaElement).value;
-    const checked = (n as HTMLInputElement).checked;
+    const { type, value } = n as
+      | HTMLInputElement
+      | HTMLTextAreaElement
+      | HTMLSelectElement;
     if (
-      attributes.type !== 'radio' &&
-      attributes.type !== 'checkbox' &&
-      attributes.type !== 'submit' &&
-      attributes.type !== 'button' &&
-      value
+      tagName === 'input' &&
+      (type === 'radio' ||
+        type === 'checkbox' ||
+        type === 'submit' ||
+        type === 'button')
     ) {
+      if ((n as HTMLInputElement).checked) attributes.checked = true;
+    } else if (value) {
       attributes.value = maskInputValue({
         element: n,
         type: getInputType(n),
@@ -658,8 +662,9 @@ function serializeElementNode(
         maskInputOptions,
         maskInputFn,
       });
-    } else if (checked) {
-      attributes.checked = checked;
+    } else if (tagName !== 'select' && attributes.value !== '') {
+      // An explicitly empty value keeps a reset button's label blank.
+      delete attributes.value;
     }
   }
   if (tagName === 'option') {
@@ -714,7 +719,7 @@ function serializeElementNode(
     }
   }
   // save image offline
-  if (tagName === 'img' && inlineImages) {
+  if (tagName === 'img' && inlineImages && !needBlock) {
     if (!canvasService) {
       canvasService = doc.createElement('canvas');
       canvasCtx = canvasService.getContext('2d');
@@ -1163,13 +1168,11 @@ export function serializeNodeWithId(
       applyBackgroundColorToBlockedElements,
     };
 
+    // The live textarea value is handled above, including when empty.
     if (
-      serializedNode.type === NodeType.Element &&
-      serializedNode.tagName === 'textarea' &&
-      (serializedNode as elementNode).attributes.value !== undefined
+      serializedNode.type !== NodeType.Element ||
+      serializedNode.tagName !== 'textarea'
     ) {
-      // value parameter in DOM reflects the correct value, so ignore childNode
-    } else {
       if (
         serializedNode.type === NodeType.Element &&
         (serializedNode as elementNode).attributes._cssText !== undefined &&
