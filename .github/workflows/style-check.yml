@@ -6,12 +6,12 @@ on:
     types: [opened, synchronize, edited]
 
 jobs:
-  eslint_check_upload:
+  eslint_check:
     if: github.event_name == 'pull_request'
     runs-on: ubuntu-24.04
     permissions:
       contents: read
-    name: ESLint Check and Report Upload
+    name: ESLint Check
 
     steps:
       - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
@@ -31,17 +31,8 @@ jobs:
           PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD: '1'
       - name: Build Packages
         run: NODE_OPTIONS='--max-old-space-size=4096' pnpm build:all
-      - name: Eslint Check
+      - name: ESLint Check
         run: pnpm exec turbo run lint
-      - name: Save Code Linting Report JSON
-        run: pnpm lint:report
-        # Continue to the next step even if this fails
-        continue-on-error: true
-      - name: Upload ESLint Report
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
-        with:
-          name: eslint_report.json
-          path: eslint_report.json
 
   prettier_check:
     # In the forked PR, it's hard to format code and push to the branch directly, so the action only checks the format correctness.
