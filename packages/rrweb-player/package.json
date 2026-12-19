@@ -13,7 +13,7 @@
     "svelte": "^5",
     "svelte-check": "^4.0.0",
     "tslib": "^2.0.0",
-    "vite": "^6"
+    "vite": "^6.4.6"
   },
   "dependencies": {
     "@amplitude/rrweb-packer": "workspace:^",

@@ -22,7 +22,7 @@ export async function launchPuppeteer(
   options?: Parameters<(typeof puppeteer)['launch']>[0],
 ) {
   return await puppeteer.launch({
-    headless: process.env.PUPPETEER_HEADLESS ? 'new' : false,
+    headless: !!process.env.PUPPETEER_HEADLESS,
     defaultViewport: {
       width: 1920,
       height: 1080,
@@ -222,7 +222,7 @@ export function stringifySnapshots(snapshots: eventWithTime[]): string {
           if (pluginPayload?.trace.length) {
             pluginPayload.trace = pluginPayload.trace.map((trace) => {
               return trace.replace(
-                /^pptr:evaluate;.*?:(\d+:\d+)/,
+                /^pptr:(?:evaluate)?;.*?:(\d+:\d+)/,
                 '__puppeteer_evaluation_script__:$1',
               );
             });
@@ -230,7 +230,7 @@ export function stringifySnapshots(snapshots: eventWithTime[]): string {
           if (pluginPayload?.payload.length) {
             pluginPayload.payload = pluginPayload.payload.map((payload) => {
               return payload.replace(
-                /pptr:evaluate;.*?:(\d+:\d+)/g,
+                /pptr:(?:evaluate)?;.*?:(\d+:\d+)/g,
                 '__puppeteer_evaluation_script__:$1',
               );
             });
