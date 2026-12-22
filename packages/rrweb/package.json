@@ -71,14 +71,14 @@
     "inquirer": "^9.0.0",
     "jest-image-snapshot": "^6.2.0",
     "prettier": "2.8.4",
-    "puppeteer": "^24.43.1",
+    "puppeteer": "24.43.0",
     "simple-peer-light": "^9.10.0",
     "ts-node": "^10.9.1",
     "tslib": "^2.3.1",
     "typescript": "^5.4.5",
     "vite": "^6.4.6",
     "vite-plugin-dts": "^3.9.1",
-    "vitest": "^4.1.12"
+    "vitest": "4.1.11"
   },
   "dependencies": {
     "@amplitude/rrdom": "workspace:^",

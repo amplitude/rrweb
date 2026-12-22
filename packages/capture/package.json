@@ -48,7 +48,7 @@
     "jsdom": "^16.7.0",
     "vite": "^6.4.6",
     "vite-plugin-dts": "^3.9.1",
-    "vitest": "^4.1.12"
+    "vitest": "4.1.11"
   },
   "dependencies": {
     "@amplitude/rrweb-snapshot": "workspace:^",

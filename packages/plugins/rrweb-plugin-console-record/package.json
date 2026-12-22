@@ -47,11 +47,11 @@
   "devDependencies": {
     "@amplitude/rrweb": "workspace:^",
     "@amplitude/rrweb-types": "workspace:^",
-    "puppeteer": "^24.43.1",
+    "puppeteer": "24.43.0",
     "typescript": "^5.4.5",
     "vite": "^6.4.6",
     "vite-plugin-dts": "^3.9.1",
-    "vitest": "^4.1.12"
+    "vitest": "4.1.11"
   },
   "peerDependencies": {
     "@amplitude/rrweb": "^2.1.0"
