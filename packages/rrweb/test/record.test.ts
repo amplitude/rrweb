@@ -49,7 +49,7 @@ const setup = function (this: ISuite, content: string): ISuite {
 
   beforeAll(async () => {
     ctx.browser = await launchPuppeteer({
-      devtools: !process.env.PUPPETEER_HEADLESS,
+      devtools: process.env.PUPPETEER_HEADLESS !== 'true',
     });
 
     const bundlePath = path.resolve(__dirname, '../dist/rrweb.umd.cjs');

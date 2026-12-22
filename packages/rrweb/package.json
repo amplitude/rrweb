@@ -7,7 +7,7 @@
     "retest:headful": "vitest run --exclude test/benchmark",
     "build-and-test": "pnpm build && pnpm retest",
     "test:headless": "cross-env PUPPETEER_HEADLESS=true pnpm build-and-test",
-    "test:headful": "cross-env PUPPETEER_HEADLESS=false pnpm build-and-test",
+    "test:headful": "pnpm build && cross-env PUPPETEER_HEADLESS=false pnpm retest:headful",
     "test": "pnpm test:headless",
     "test:watch": "pnpm build && cross-env PUPPETEER_HEADLESS=true vitest --exclude test/benchmark",
     "test:update": "pnpm test:headless --update",

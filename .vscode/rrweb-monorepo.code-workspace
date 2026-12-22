@@ -79,7 +79,7 @@
     }
   ],
   "settings": {
-    "vitest.rootConfig": "../vitest.workspace.ts",
+    "vitest.rootConfig": "../vitest.config.ts",
     "vitest.commandLine": "pnpm exec vitest",
     "jest.disabledWorkspaceFolders": [
       " rrweb monorepo",
