@@ -1,4 +1,6 @@
-import { describe, it, beforeAll, afterAll, expect, vi } from 'vitest';
+import { readFileSync } from 'node:fs';
+import { gzipSync } from 'node:zlib';
+import { describe, it, beforeAll, afterAll, expect } from 'vitest';
 import { stringifySnapshots } from '../../../rrweb/test/utils';
 import { createServer, ViteDevServer } from 'vite';
 import * as puppeteer from 'puppeteer';
@@ -25,7 +27,6 @@ export function assertSnapshot(snapshots: eventWithTime[]) {
 }
 
 describe('rrweb-plugin-console-record', () => {
-  // vi.setConfig({ testTimeout: 120_000 });
   let server: ViteDevServer;
   let serverUrl: string;
   let browser: Browser;
@@ -48,6 +49,71 @@ describe('rrweb-plugin-console-record', () => {
   afterAll(async () => {
     await browser.close();
     await server.close();
+  });
+
+  it.each(['js', 'cjs', 'umd.cjs', 'umd.min.cjs'])(
+    'keeps the standalone %s bundle small',
+    (extension) => {
+      const code = readFileSync(
+        `dist/rrweb-plugin-console-record.${extension}`,
+      );
+      // The plugin alone is under 5 KB gzip. Importing core also pulls in
+      // replay and its bundled CSS processors, taking it well past 40 KB.
+      expect(gzipSync(code).length).toBeLessThan(10_000);
+    },
+  );
+
+  it('repairs Array.from and restores console methods without loading rrweb', async () => {
+    await page.goto('about:blank');
+    await page.evaluate(() => {
+      // Simulate a legacy library that ignores the mapping function.
+      const from = Array.from;
+      Array.from = <T>(items: ArrayLike<T> | Iterable<T>) => from(items);
+    });
+    await page.addScriptTag({
+      path: 'dist/rrweb-plugin-console-record.umd.min.cjs',
+    });
+    const result = await page.evaluate(() => {
+      const { getRecordConsolePlugin } = (
+        window as typeof window & {
+          rrwebPluginConsoleRecord: typeof import('../src/index');
+        }
+      ).rrwebPluginConsoleRecord;
+      const plugin = getRecordConsolePlugin({ level: ['log', 'error'] });
+      const original = console.log;
+      const events: unknown[] = [];
+      const stop = plugin.observer!(
+        (event) => events.push(event),
+        window,
+        plugin.options,
+      );
+      const descriptor = Object.getOwnPropertyDescriptor(
+        console.log,
+        '__rrweb_original__',
+      );
+      const button = document.createElement('button');
+      button.textContent = 'private';
+      console.log(button);
+      stop();
+      console.log('after stop');
+      window.dispatchEvent(new ErrorEvent('error', { message: 'after stop' }));
+      return {
+        mapped: Array.from([1], (n) => n * 2),
+        frames: document.querySelectorAll('iframe').length,
+        original: descriptor?.value === original && !descriptor.enumerable,
+        restored: console.log === original,
+        events,
+      };
+    });
+    expect(result).toEqual({
+      mapped: [2],
+      frames: 0,
+      original: true,
+      restored: true,
+      events: [
+        { level: 'log', payload: ['"BUTTON"'], trace: expect.any(Array) },
+      ],
+    });
   });
 
   it('should handle recursive console messages', async () => {

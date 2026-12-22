@@ -25,8 +25,8 @@
   ],
   "scripts": {
     "dev": "vite build --watch",
-    "test": "vitest run",
-    "test:watch": "vitest watch",
+    "test": "pnpm build && vitest run",
+    "test:watch": "pnpm build && vitest watch",
     "build": "turbo run prepublish",
     "check-types": "tsc -noEmit",
     "prepublish": "tsc -noEmit && vite build"
