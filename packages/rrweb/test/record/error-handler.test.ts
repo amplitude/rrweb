@@ -1,3 +1,4 @@
+import { setTimeout as delay } from 'node:timers/promises';
 import {
   EventType,
   eventWithTime,
@@ -120,7 +121,7 @@ describe('error-handler', function (this: ISuite) {
         }, 50);
       });
 
-      await ctx.page.waitForTimeout(100);
+      await delay(100);
 
       const element = await ctx.page.$('#out');
       const text = await element!.evaluate((el) => el.textContent);
@@ -154,7 +155,7 @@ describe('error-handler', function (this: ISuite) {
         }, 50);
       });
 
-      await ctx.page.waitForTimeout(100);
+      await delay(100);
 
       const element = await ctx.page.$('#out');
       const text = await element!.evaluate((el) => el.textContent);
@@ -189,7 +190,7 @@ describe('error-handler', function (this: ISuite) {
         }, 50);
       });
 
-      await ctx.page.waitForTimeout(100);
+      await delay(100);
 
       const element = await ctx.page.$('#out');
       const text = await element!.evaluate((el) => el.textContent);
@@ -224,7 +225,7 @@ describe('error-handler', function (this: ISuite) {
         }, 50);
       });
 
-      await ctx.page.waitForTimeout(100);
+      await delay(100);
 
       const element = await ctx.page.$('#out');
       const text = await element!.evaluate((el) => el.textContent);
@@ -265,7 +266,7 @@ describe('error-handler', function (this: ISuite) {
         }, 50);
       });
 
-      await ctx.page.waitForTimeout(100);
+      await delay(100);
 
       const element = await ctx.page.$('#out');
       const text = await element!.evaluate((el) => el.textContent);
@@ -303,7 +304,7 @@ describe('error-handler', function (this: ISuite) {
         }, 50);
       });
 
-      await ctx.page.waitForTimeout(100);
+      await delay(100);
 
       const element = await ctx.page.$('#out');
       const text = await element!.evaluate((el) => el.textContent);
@@ -341,7 +342,7 @@ describe('error-handler', function (this: ISuite) {
         }, 50);
       });
 
-      await ctx.page.waitForTimeout(100);
+      await delay(100);
 
       const element = await ctx.page.$('#out');
       const text = await element!.evaluate((el) => el.textContent);
@@ -379,7 +380,7 @@ describe('error-handler', function (this: ISuite) {
         }, 50);
       });
 
-      await ctx.page.waitForTimeout(100);
+      await delay(100);
 
       const element = await ctx.page.$('#out');
       const text = await element!.evaluate((el) => el.textContent);
@@ -411,7 +412,7 @@ describe('error-handler', function (this: ISuite) {
       }, 50);
     });
 
-    await ctx.page.waitForTimeout(100);
+    await delay(100);
 
     const element = await ctx.page.$('#out');
     const text = await element!.evaluate((el) => el.textContent);

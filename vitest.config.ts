@@ -1,13 +1,9 @@
-export default {
+import { defineConfig } from 'vitest/config';
+import configShared from './vitest.shared';
+
+export default defineConfig({
   test: {
-    /**
-     * Keeps old (pre-jest 29) snapshot format
-     * its a bit ugly and harder to read than the new format,
-     * so we might want to remove this in its own PR
-     */
-    snapshotFormat: {
-      escapeString: true,
-      printBasicPrototype: true,
-    },
+    ...configShared.test,
+    projects: ['packages/**/vitest.config.ts', 'packages/packer'],
   },
-};
+});

@@ -58,16 +58,23 @@ rrweb.record({
 ```
 
 All options are described below:
-| key | default | description |
-| ---------------- | --------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| level | ['log','warn','error',...] | Default value contains names of all console functions. You can override it by setting console levels you need. |
-| lengthThreshold | 1000 | Maximum number of records of console output. |
-| stringifyOptions | { stringLengthLimit: undefined, numOfKeysLimit: 50, depthOfLimit: 4 } | If console output includes js objects, we need to stringify them. `stringLengthLimit` limits the string length of single value. `numOfKeysLimit` limits the number of keys in an object. `depthOfLimit` limits the depth of object. If an object contains more keys than this limit, we would only save object's name. You can reduce the size of events by setting these options. |
-| logger | window.console | the console object we would record.You can set a console object from another execution environment where you would like to record. |
+
+- `level`: Console methods to record. Defaults to all methods, including `log`,
+  `warn` and `error`.
+- `lengthThreshold`: Maximum number of console records. Defaults to `1000`.
+- `stringifyOptions`: Limit the size of serialized objects in console output.
+  - `stringLengthLimit` (default: `undefined`): Maximum length of a single
+    string.
+  - `numOfKeysLimit` (default: `50`): Maximum number of keys in an object.
+    For objects with more keys, only the object's name is saved.
+  - `depthOfLimit` (default: `4`): Maximum object depth.
+- `logger`: Console object to record. Defaults to `window.console`. You can
+  also supply a console object from another execution environment.
 
 ## replay console
 
-If recorded events include data of console log type, we will automatically play them.
+If recorded events include data of console log type, we will automatically
+play them.
 
 ```js
 import rrweb from 'rrweb';

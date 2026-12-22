@@ -48,11 +48,10 @@
     "package.json"
   ],
   "devDependencies": {
-    "puppeteer": "^20.9.0",
     "typescript": "^5.4.5",
-    "vite": "^6",
+    "vite": "^6.4.6",
     "vite-plugin-dts": "^3.9.1",
-    "vitest": "^1.4.0"
+    "vitest": "4.1.11"
   },
   "dependencies": {
     "@amplitude/rrweb": "workspace:^",

@@ -43,9 +43,9 @@ For API references, there are exceptions to this rule.
 
 ## Markdown rules
 
-This repository uses the [`markdownlint`][markdownlint] package to enforce consistent
-Markdown styling. For the exact rules, see the `.markdownlint.yaml` file in the root
-folder.
+This repository uses the [`markdownlint`][markdownlint] package to enforce
+consistent Markdown styling. For the exact rules, see the `.markdownlint.yml`
+file in the root folder.
 
 There are a few style guidelines that aren't covered by the linter rules:
 
