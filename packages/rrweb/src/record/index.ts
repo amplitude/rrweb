@@ -11,7 +11,6 @@ import {
   getWindowHeight,
   getWindowScroll,
   polyfill,
-  hasShadowRoot,
   isSerializedIframe,
   isSerializedStylesheet,
   nowTimestamp,
@@ -39,7 +38,6 @@ import {
   registerErrorHandler,
   unregisterErrorHandler,
 } from './error-handler';
-import dom from '@amplitude/rrweb-utils';
 
 let wrappedEmit!: (e: eventWithoutTime, isCheckout?: boolean) => void;
 
@@ -424,10 +422,7 @@ export function record<T = eventWithTime>(
         if (isSerializedStylesheet(n, mirror)) {
           stylesheetManager.trackLinkElement(n as HTMLLinkElement);
         }
-        if (hasShadowRoot(n)) {
-          // eslint-disable-next-line @typescript-eslint/no-non-null-assertion
-          shadowDomManager.addShadowRoot(dom.shadowRoot(n as Node)!, document);
-        }
+        shadowDomManager.observeShadowRoot(n, document);
       },
       // stylesheetManager.reset() runs just before snapshot() so styleMirror
       // ids are always fresh and in sync with the snapshot's serialized styleIds.
