@@ -3,7 +3,7 @@ import type {
   RecordPlugin,
   listenerHandler,
 } from '@amplitude/rrweb-types';
-import { utils } from '@amplitude/rrweb';
+import { patch } from './patch';
 import { ErrorStackParser, StackFrame } from './error-stack-parser';
 import { stringify } from './stringify';
 
@@ -187,7 +187,7 @@ function initLogObserver(
       };
     }
     // replace the logger.{level}. return a restore function
-    return utils.patch(
+    return patch(
       _logger,
       level,
       (original: (...args: Array<unknown>) => void) => {
