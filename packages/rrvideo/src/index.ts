@@ -2,15 +2,8 @@ import { EventType, eventWithTime } from '@amplitude/rrweb-types';
 import * as fs from 'fs-extra';
 import * as path from 'path';
 import { chromium } from 'playwright';
-import type Player from '@amplitude/rrweb-player';
+import { getHtml, type PlayerConfig } from './html';
 
-const rrwebScriptPath = path.resolve(
-  require.resolve('@amplitude/rrweb-player'),
-  '../../dist/rrweb-player.umd.cjs',
-);
-const rrwebStylePath = path.resolve(rrwebScriptPath, '../style.css');
-const rrwebRaw = fs.readFileSync(rrwebScriptPath, 'utf-8');
-const rrwebStyle = fs.readFileSync(rrwebStylePath, 'utf-8');
 // The max valid scale value for the scaling method which can improve the video quality.
 const MaxScaleValue = 2.5;
 
@@ -22,10 +15,7 @@ type RRvideoConfig = {
   resolutionRatio?: number;
   // A callback function that will be called when the progress of the replay is updated.
   onProgressUpdate?: (percent: number) => void;
-  rrwebPlayer?: Omit<
-    ConstructorParameters<typeof Player>[0]['props'],
-    'events'
-  >;
+  rrwebPlayer?: PlayerConfig;
 };
 
 const defaultConfig: Required<RRvideoConfig> = {
@@ -39,45 +29,6 @@ const defaultConfig: Required<RRvideoConfig> = {
   },
   rrwebPlayer: {},
 };
-
-function getHtml(events: Array<eventWithTime>, config?: RRvideoConfig): string {
-  return `
-<html>
-  <head>
-  <style>${rrwebStyle}</style>
-  <style>html, body {padding: 0; border: none; margin: 0;}</style>
-  </head>
-  <body>
-    <script>
-      ${rrwebRaw};
-      /*<!--*/
-      const events = ${JSON.stringify(events).replace(
-        /<\/script>/g,
-        '<\\/script>',
-      )};
-      /*-->*/
-      const userConfig = ${JSON.stringify(config?.rrwebPlayer || {})};
-      window.replayer = new rrwebPlayer.Player({
-        target: document.body,
-        width: userConfig.width,
-        height: userConfig.height,
-        props: {
-          ...userConfig,
-          events,
-          showController: false,          
-        },
-      });
-      window.replayer.addEventListener('finish', () => window.onReplayFinish());
-      window.replayer.addEventListener('ui-update-progress', (payload)=> window.onReplayProgressUpdate
-      (payload));
-      window.replayer.addEventListener('resize',()=>document.querySelector('.replayer-wrapper').style.transform = 'scale(${
-        (config?.resolutionRatio ?? 1) * MaxScaleValue
-      }) translate(-50%, -50%)');
-    </script>
-  </body>
-</html>
-`;
-}
 
 /**
  * Preprocess all events to get a maximum view port size.
@@ -118,13 +69,10 @@ export async function transformToVideo(options: RRvideoConfig) {
   // Make the browser viewport fit the player size.
   const maxViewport = getMaxViewport(events);
   // Use the scaling method to improve the video quality.
+  const resolutionRatio = config.resolutionRatio ?? 1;
   const scaledViewport = {
-    width: Math.round(
-      maxViewport.width * (config.resolutionRatio ?? 1) * MaxScaleValue,
-    ),
-    height: Math.round(
-      maxViewport.height * (config.resolutionRatio ?? 1) * MaxScaleValue,
-    ),
+    width: Math.round(maxViewport.width * resolutionRatio * MaxScaleValue),
+    height: Math.round(maxViewport.height * resolutionRatio * MaxScaleValue),
   };
   Object.assign(config.rrwebPlayer, scaledViewport);
   const browser = await chromium.launch({
@@ -151,7 +99,15 @@ export async function transformToVideo(options: RRvideoConfig) {
     (resolve) =>
       void page
         .exposeFunction('onReplayFinish', () => resolve())
-        .then(() => page.setContent(getHtml(events, config))),
+        .then(() =>
+          page.setContent(
+            getHtml(
+              events,
+              config.rrwebPlayer,
+              resolutionRatio * MaxScaleValue,
+            ),
+          ),
+        ),
   );
   const videoPath = (await page.video()?.path()) || '';
   const cleanFiles = async (videoPath: string) => {
