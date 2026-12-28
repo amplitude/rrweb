@@ -1,3 +1,4 @@
+import { setTimeout as delay } from 'node:timers/promises';
 import type { ICanvas } from '@amplitude/rrweb-snapshot';
 import {
   CanvasContext,
@@ -109,7 +110,7 @@ describe('record webgl', function (this: ISuite) {
       gl.clear(gl.COLOR_BUFFER_BIT);
     });
 
-    await ctx.page.waitForTimeout(50);
+    await delay(50);
 
     const lastEvent = ctx.events[ctx.events.length - 1];
     expect(lastEvent).toMatchObject({
@@ -135,7 +136,7 @@ describe('record webgl', function (this: ISuite) {
       gl.clear(gl.COLOR_BUFFER_BIT);
     });
 
-    await ctx.page.waitForTimeout(50);
+    await delay(50);
 
     const lastEvent = ctx.events[ctx.events.length - 1];
     expect(lastEvent).toMatchObject({
@@ -201,7 +202,7 @@ describe('record webgl', function (this: ISuite) {
       gl.linkProgram(program1);
     });
 
-    await ctx.page.waitForTimeout(50);
+    await delay(50);
 
     await assertSnapshot(ctx.events);
   });
@@ -217,7 +218,7 @@ describe('record webgl', function (this: ISuite) {
       gl.linkProgram(program0);
     });
 
-    await ctx.page.waitForTimeout(50);
+    await delay(50);
 
     await assertSnapshot(ctx.events);
   });
@@ -262,7 +263,7 @@ describe('record webgl', function (this: ISuite) {
       });
     });
 
-    await ctx.page.waitForTimeout(50);
+    await delay(50);
 
     await assertSnapshot(ctx.events);
     expect(ctx.events.length).toEqual(5);
@@ -297,7 +298,13 @@ describe('record webgl', function (this: ISuite) {
         gl.clear(gl.COLOR_BUFFER_BIT);
       });
 
-      await ctx.page.waitForTimeout(200); // give it some time buffer
+      const recordedFrames = () =>
+        ctx.events.filter(
+          (event) =>
+            event.type === EventType.IncrementalSnapshot &&
+            event.data.source === IncrementalSource.CanvasMutation,
+        );
+      await vi.waitFor(() => expect(recordedFrames()).toHaveLength(1));
 
       await ctx.page.evaluate(() => {
         const canvas = document.getElementById('canvas') as HTMLCanvasElement;
@@ -307,9 +314,7 @@ describe('record webgl', function (this: ISuite) {
         gl.clear(gl.COLOR_BUFFER_BIT);
       });
 
-      await ctx.page.waitForTimeout(200);
-
-      await waitForRAF(ctx.page);
+      await vi.waitFor(() => expect(recordedFrames()).toHaveLength(2));
 
       // should yield a frame for each change at a max of 60fps
       await assertSnapshot(stripBase64(ctx.events));

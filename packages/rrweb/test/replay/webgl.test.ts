@@ -58,7 +58,7 @@ describe('replayer', function () {
     `);
 
       const image = await page.screenshot();
-      expect(image).toMatchImageSnapshot();
+      expect(Buffer.from(image)).toMatchImageSnapshot();
     });
   });
 });

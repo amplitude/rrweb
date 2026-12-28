@@ -1,3 +1,4 @@
+import { resolve } from 'node:path';
 import { describe, it, beforeAll, afterAll, expect, vi } from 'vitest';
 import { stringifySnapshots } from '../../../rrweb/test/utils';
 import { createServer, ViteDevServer } from 'vite';
@@ -9,7 +10,7 @@ export async function launchPuppeteer(
   options?: Parameters<(typeof puppeteer)['launch']>[0],
 ) {
   return await puppeteer.launch({
-    headless: process.env.PUPPETEER_HEADLESS ? true : false,
+    headless: process.env.PUPPETEER_HEADLESS === 'true',
     defaultViewport: {
       width: 1920,
       height: 1080,
@@ -33,6 +34,7 @@ describe('rrweb-plugin-console-record', () => {
 
   beforeAll(async () => {
     server = await createServer({
+      root: resolve(__dirname, '..'),
       preview: { port: 3000 },
       mode: 'test',
       // hmr calls `console.debug('[vite] connected')` and messes up our snapshots

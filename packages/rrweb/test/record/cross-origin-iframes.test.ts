@@ -104,7 +104,8 @@ const setup = function (
 
   beforeEach(async () => {
     ctx.page = await ctx.browser.newPage();
-    await ctx.page.goto('about:blank');
+    // Use distinct loopback origins so Chrome allows local iframe requests.
+    await ctx.page.goto(ctx.serverURL.replace('localhost', '127.0.0.1'));
     await ctx.page.setContent(
       content.replace(/\{SERVER_URL\}/g, ctx.serverURL),
     );
@@ -119,6 +120,11 @@ const setup = function (
 
     ctx.page.on('console', (msg) => console.log('PAGE LOG:', msg.text()));
     await injectRecordScript(ctx.page.mainFrame(), options);
+    // The child posts its initial snapshot asynchronously, after the parent's
+    // metadata and full snapshot.
+    await ctx.page.waitForFunction(
+      () => (window as unknown as IWindow).snapshots.length >= 3,
+    );
   });
 
   afterEach(async () => {
@@ -211,18 +217,26 @@ describe('cross origin iframes', function (this: ISuite) {
     });
 
     it('should replace the existing DOM nodes on iframe navigation with `isAttachIframe`', async () => {
-      // Register the load listener before changing src to avoid a race condition,
-      // then wait for it to resolve so rrweb's own load listener (which emits
-      // isAttachIframe) has already fired synchronously before we read snapshots.
-      await ctx.page.evaluate((url) => {
+      const beforeInjection = await ctx.page.evaluate(async (url) => {
         const iframe = document.querySelector('iframe') as HTMLIFrameElement;
-        return new Promise<void>((resolve) => {
+        await new Promise<void>((resolve) => {
           iframe.addEventListener('load', () => resolve(), { once: true });
           iframe.src = `${url}/html/form.html?2`;
         });
+        return (window as unknown as IWindow).snapshots.length;
       }, ctx.serverURL);
 
-      await injectRecordScript(ctx.page.mainFrame().childFrames()[0]); // injects script into new iframe
+      await injectRecordScript(ctx.page.mainFrame().childFrames()[0]);
+      // The new child posts its snapshot asynchronously. Neither the original
+      // attachment nor the src change indicates that the parent received it.
+      await ctx.page.waitForFunction(
+        (start) =>
+          (window as unknown as IWindow).snapshots
+            .slice(start)
+            .some((event) => (event.data as mutationData).isAttachIframe),
+        {},
+        beforeInjection,
+      );
 
       const events: eventWithTime[] = await ctx.page.evaluate(
         () => (window as unknown as IWindow).snapshots,
@@ -243,6 +257,7 @@ describe('cross origin iframes', function (this: ISuite) {
       await frame.type('input[type="password"]', 'password');
       await frame.type('textarea', 'textarea test');
       await frame.select('select', '1');
+      await waitForRAF(ctx.page);
 
       const snapshots = (await ctx.page.evaluate(
         'window.snapshots',
@@ -252,7 +267,7 @@ describe('cross origin iframes', function (this: ISuite) {
 
     it('should map scroll events correctly', async () => {
       // force scrollbars in iframe
-      ctx.page.evaluate(() => {
+      await ctx.page.evaluate(() => {
         const iframe = document.querySelector('iframe') as HTMLIFrameElement;
         iframe.style.width = '50px';
         iframe.style.height = '50px';
@@ -262,7 +277,7 @@ describe('cross origin iframes', function (this: ISuite) {
       const frame = ctx.page.mainFrame().childFrames()[0];
 
       // scroll a little
-      frame.evaluate(() => {
+      await frame.evaluate(() => {
         window.scrollTo(0, 10);
       });
       await waitForRAF(ctx.page);
@@ -287,6 +302,14 @@ describe('cross origin iframes', function (this: ISuite) {
       `,
     );
 
+    async function assertChildMutation() {
+      // Reading the parent immediately after frame.evaluate can race postMessage.
+      await ctx.page.waitForFunction(
+        () => (window as unknown as IWindow).snapshots.length > 3,
+      );
+      await assertSnapshot(ctx.page);
+    }
+
     it('should record DOM node movement', async () => {
       const frame = ctx.page.mainFrame().childFrames()[0];
       await frame.evaluate(() => {
@@ -295,10 +318,7 @@ describe('cross origin iframes', function (this: ISuite) {
         document.body.appendChild(div);
         div.appendChild(span);
       });
-      const snapshots = (await ctx.page.evaluate(
-        'window.snapshots',
-      )) as eventWithTime[];
-      await assertSnapshot(snapshots);
+      await assertChildMutation();
     });
 
     it('should record DOM node removal', async () => {
@@ -307,10 +327,7 @@ describe('cross origin iframes', function (this: ISuite) {
         const span = document.querySelector('span')!;
         span.remove();
       });
-      const snapshots = (await ctx.page.evaluate(
-        'window.snapshots',
-      )) as eventWithTime[];
-      await assertSnapshot(snapshots);
+      await assertChildMutation();
     });
 
     it('should record DOM attribute changes', async () => {
@@ -319,10 +336,7 @@ describe('cross origin iframes', function (this: ISuite) {
         const span = document.querySelector('span')!;
         span.className = 'added-class-name';
       });
-      const snapshots = (await ctx.page.evaluate(
-        'window.snapshots',
-      )) as eventWithTime[];
-      await assertSnapshot(snapshots);
+      await assertChildMutation();
     });
 
     it('should record DOM text changes', async () => {
@@ -331,10 +345,7 @@ describe('cross origin iframes', function (this: ISuite) {
         const b = document.querySelector('b')!;
         b.childNodes[0].textContent = 'replaced text';
       });
-      const snapshots = (await ctx.page.evaluate(
-        'window.snapshots',
-      )) as eventWithTime[];
-      await assertSnapshot(snapshots);
+      await assertChildMutation();
     });
 
     it('should record canvas elements', async () => {

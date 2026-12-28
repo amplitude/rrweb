@@ -24,7 +24,6 @@ import {
   getServerURL,
   launchPuppeteer,
   startServer,
-  waitForRAF,
 } from './utils';
 import type * as http from 'http';
 
@@ -97,7 +96,8 @@ const setup = function (
 
   beforeEach(async () => {
     ctx.page = await ctx.browser.newPage();
-    await ctx.page.goto('about:blank');
+    // Use distinct loopback origins so Chrome allows local iframe requests.
+    await ctx.page.goto(ctx.serverURL.replace('localhost', '127.0.0.1'));
     await ctx.page.setContent(
       content.replace(/\{SERVER_URL\}/g, ctx.serverURL),
     );
@@ -141,8 +141,11 @@ describe('cross origin iframes & packer', function (this: ISuite) {
 
     describe('should support packFn option in record()', () => {
       it('', async () => {
-        const frame = ctx.page.mainFrame().childFrames()[0];
-        await waitForRAF(frame);
+        // The iframe attachment arrives by postMessage after the parent's
+        // metadata and full snapshot, independently of the child's next paint.
+        await ctx.page.waitForFunction(
+          () => (window as unknown as IWindow).snapshots.length >= 3,
+        );
         const packedSnapshots = (await ctx.page.evaluate(
           'window.snapshots',
         )) as string[];
