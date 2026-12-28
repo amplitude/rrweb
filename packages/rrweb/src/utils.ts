@@ -14,7 +14,8 @@ import type { Mirror, SlimDOMOptions } from '@amplitude/rrweb-snapshot';
 import {
   isShadowRoot,
   IGNORED_NODE,
-  classMatchesRegex,
+  closestElementOfNode,
+  matchesClassOrSelector,
 } from '@amplitude/rrweb-snapshot';
 import { RRNode, RRIFrameElement, BaseRRNode } from '@amplitude/rrdom';
 import dom from '@amplitude/rrweb-utils';
@@ -221,22 +222,7 @@ export function getWindowWidth(): number {
   );
 }
 
-/**
- * Returns the given node as an HTMLElement if it is one, otherwise the parent node as an HTMLElement
- * @param node - node to check
- * @returns HTMLElement or null
- */
-
-export function closestElementOfNode(node: Node | null): HTMLElement | null {
-  if (!node) {
-    return null;
-  }
-  const el: HTMLElement | null =
-    node.nodeType === node.ELEMENT_NODE
-      ? (node as HTMLElement)
-      : dom.parentElement(node);
-  return el;
-}
+export { closestElementOfNode };
 
 /**
  * Checks if the given element set to be blocked by rrweb
@@ -252,30 +238,11 @@ export function isBlocked(
   blockSelector: string | null,
   checkAncestors: boolean,
 ): boolean {
-  if (!node) {
-    return false;
-  }
   const el = closestElementOfNode(node);
-
-  if (!el) {
-    return false;
-  }
-
-  try {
-    if (typeof blockClass === 'string') {
-      if (el.classList.contains(blockClass)) return true;
-      if (checkAncestors && el.closest('.' + blockClass) !== null) return true;
-    } else {
-      if (classMatchesRegex(el, blockClass, checkAncestors)) return true;
-    }
-  } catch (e) {
-    // e
-  }
-  if (blockSelector) {
-    if (el.matches(blockSelector)) return true;
-    if (checkAncestors && el.closest(blockSelector) !== null) return true;
-  }
-  return false;
+  return (
+    !!el &&
+    matchesClassOrSelector(el, blockClass, blockSelector, checkAncestors)
+  );
 }
 
 export function isSerialized(n: Node, mirror: Mirror): boolean {

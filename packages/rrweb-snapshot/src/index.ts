@@ -6,6 +6,7 @@ import snapshot, {
   cleanupSnapshot,
   needMaskingText,
   classMatchesRegex,
+  matchesClassOrSelector,
   IGNORED_NODE,
   genId,
 } from './snapshot';
@@ -32,6 +33,7 @@ export {
   cleanupSnapshot,
   needMaskingText,
   classMatchesRegex,
+  matchesClassOrSelector,
   IGNORED_NODE,
   genId,
 };
