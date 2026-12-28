@@ -217,18 +217,26 @@ describe('cross origin iframes', function (this: ISuite) {
     });
 
     it('should replace the existing DOM nodes on iframe navigation with `isAttachIframe`', async () => {
-      // Register the load listener before changing src to avoid a race condition,
-      // then wait for it to resolve so rrweb's own load listener (which emits
-      // isAttachIframe) has already fired synchronously before we read snapshots.
-      await ctx.page.evaluate((url) => {
+      const beforeInjection = await ctx.page.evaluate(async (url) => {
         const iframe = document.querySelector('iframe') as HTMLIFrameElement;
-        return new Promise<void>((resolve) => {
+        await new Promise<void>((resolve) => {
           iframe.addEventListener('load', () => resolve(), { once: true });
           iframe.src = `${url}/html/form.html?2`;
         });
+        return (window as unknown as IWindow).snapshots.length;
       }, ctx.serverURL);
 
-      await injectRecordScript(ctx.page.mainFrame().childFrames()[0]); // injects script into new iframe
+      await injectRecordScript(ctx.page.mainFrame().childFrames()[0]);
+      // The new child posts its snapshot asynchronously. Neither the original
+      // attachment nor the src change indicates that the parent received it.
+      await ctx.page.waitForFunction(
+        (start) =>
+          (window as unknown as IWindow).snapshots
+            .slice(start)
+            .some((event) => (event.data as mutationData).isAttachIframe),
+        {},
+        beforeInjection,
+      );
 
       const events: eventWithTime[] = await ctx.page.evaluate(
         () => (window as unknown as IWindow).snapshots,
