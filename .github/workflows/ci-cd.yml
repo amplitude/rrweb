@@ -35,6 +35,9 @@ jobs:
       - name: Build Project
         run: NODE_OPTIONS='--max-old-space-size=4096' pnpm build:all
 
+      - name: Check release packages (offline registry stub)
+        run: bash scripts/test-release-packages.sh
+
       - name: Check types
         run: pnpm check-types
 

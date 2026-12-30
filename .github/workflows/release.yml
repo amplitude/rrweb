@@ -20,6 +20,9 @@ on:
 
 concurrency: ${{ github.workflow }}-${{ github.ref }}
 
+permissions:
+  contents: read
+
 jobs:
   authorize:
     name: Authorize
@@ -27,22 +30,13 @@ jobs:
     steps:
       - name: Validate branch for release type
         env:
-          RELEASE_TYPE: ${{ github.event.inputs.releaseType }}
-          REF_NAME: ${{ github.ref_name }}
+          RELEASE_TYPE: ${{ inputs.releaseType }}
         run: |
-          case "$RELEASE_TYPE" in
-            release)
-              if [ "$REF_NAME" != "master" ]; then
-                echo "release must run from master (current: $REF_NAME)"; exit 1
-              fi
-              ;;
-            prerelease)
-              if [ "$REF_NAME" != "alpha" ]; then
-                echo "prerelease must run from alpha (current: $REF_NAME)"; exit 1
-              fi
-              ;;
-            dry-run)
-              echo "dry-run on $REF_NAME"
+          case "$RELEASE_TYPE:$GITHUB_REF" in
+            release:refs/heads/master|prerelease:refs/heads/alpha|dry-run:*) ;;
+            *)
+              echo "Unexpected release type or ref: $RELEASE_TYPE on $GITHUB_REF" >&2
+              exit 1
               ;;
           esac
 
@@ -57,14 +51,13 @@ jobs:
     name: Dry Run
     runs-on: ubuntu-24.04
     needs: [authorize]
-    if: ${{ github.event.inputs.releaseType == 'dry-run' }}
-    permissions:
-      contents: read
+    if: inputs.releaseType == 'dry-run'
     steps:
       - name: Checkout Repo
         uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
         with:
           fetch-depth: 0
+          persist-credentials: false
 
       - name: Install pnpm
         uses: pnpm/action-setup@a7487c7e89a18df4991f7f222e4898a00d66ddda # v4.1.0
@@ -92,15 +85,14 @@ jobs:
       - name: Version (dry-run)
         run: pnpm release:version:dry-run
 
-  release:
-    name: Release
+  prepare:
+    name: Version and pack
     runs-on: ubuntu-24.04
     needs: [authorize]
-    if: ${{ github.event.inputs.releaseType != 'dry-run' }}
+    if: inputs.releaseType == 'release' || inputs.releaseType == 'prerelease'
     environment: npm-release
     permissions:
-      id-token: write # Required for OIDC
-      contents: write
+      contents: write # Lerna creates the GitHub release.
     env:
       GIT_AUTHOR_NAME: amplitude-sdk-bot
       GIT_AUTHOR_EMAIL: amplitude-sdk-bot@users.noreply.github.com
@@ -111,7 +103,7 @@ jobs:
         uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
         with:
           fetch-depth: 0
-          ssh-key: ${{ secrets.DEPLOY_KEY }}
+          persist-credentials: false
 
       - name: Install pnpm
         uses: pnpm/action-setup@a7487c7e89a18df4991f7f222e4898a00d66ddda # v4.1.0
@@ -121,14 +113,6 @@ jobs:
         with:
           node-version: 24.x
           cache: 'pnpm'
-          # Intentionally no registry-url: setup-node writes an .npmrc with
-          # `_authToken=${NODE_AUTH_TOKEN}` when that's set, which causes npm
-          # to use that token instead of attempting OIDC trusted publishing.
-          # OIDC trusted publishing is configured npm-side for this workflow
-          # (SR-3110, PR #89) and is the only auth path we want.
-
-      - name: Upgrade npm for OIDC support
-        run: npm install -g npm@latest
 
       - name: Install Dependencies
         run: pnpm install --frozen-lockfile
@@ -152,37 +136,71 @@ jobs:
 
       - name: Reset working tree
         # Build prepublish hooks mutate tracked files (tsconfig project references).
-        # Reset so `lerna version` doesn't fold them into the release commit and
-        # so `lerna publish from-git` (used by skipVersion recovery) sees a clean tree.
+        # Keep generated changes out of the version commit.
         # dist/ outputs are gitignored and survive the reset.
         run: git checkout HEAD -- .
 
-      - name: Version (release)
-        if: ${{ github.event.inputs.releaseType == 'release' && github.event.inputs.skipVersion != 'true' }}
-        run: pnpm release:version
+      - name: Version
+        if: ${{ !inputs.skipVersion }}
         env:
+          DEPLOY_KEY: ${{ secrets.DEPLOY_KEY }}
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          RELEASE_TYPE: ${{ inputs.releaseType }}
+        run: |
+          keydir=$(mktemp -d)
+          trap 'rm -rf "$keydir"' EXIT
+          umask 077
+          printf '%s\n' "${DEPLOY_KEY:?Missing release key}" > "$keydir/key"
+          unset DEPLOY_KEY
+          # GitHub's published Ed25519 host key (https://api.github.com/meta).
+          echo 'github.com ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIOMqqnkVzrm0SdG6UOoqKLsabgH5C9okWi0dh2l9GKJl' > "$keydir/known_hosts"
+          export GIT_SSH_COMMAND="ssh -i $keydir/key -o IdentitiesOnly=yes -o StrictHostKeyChecking=yes -o UserKnownHostsFile=$keydir/known_hosts"
+          git remote set-url origin "git@github.com:${GITHUB_REPOSITORY}.git"
+          if [[ "$RELEASE_TYPE" == prerelease ]]; then
+            pnpm release:version:prerelease
+          else
+            pnpm release:version
+          fi
 
-      - name: Version (prerelease)
-        if: ${{ github.event.inputs.releaseType == 'prerelease' && github.event.inputs.skipVersion != 'true' }}
-        run: pnpm release:version:prerelease
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      - name: Pack versioned packages
+        run: bash scripts/pack-packages.sh "$RUNNER_TEMP/packages"
 
-      # Publish via the npm CLI directly rather than `lerna publish`, because
-      # lerna 8.2.4 bundles libnpmpublish 9.x which only supports OIDC for
-      # provenance generation, not for trusted-publisher auth (added in
-      # libnpmpublish 11.x and shipped with npm 11.5.1+). The npm CLI installed
-      # by "Upgrade npm for OIDC support" above has the full OIDC auth flow.
-      # We still use `lerna list` for topological ordering across the workspace.
-      - name: Publish (release)
-        if: ${{ github.event.inputs.releaseType == 'release' }}
-        run: bash scripts/publish-packages.sh
-        env:
-          NPM_CONFIG_PROVENANCE: 'true'
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: release-packages
+          path: ${{ runner.temp }}/packages/*.tgz
+          if-no-files-found: error
+          overwrite: true
+          retention-days: 7
 
-      - name: Publish (prerelease)
-        if: ${{ github.event.inputs.releaseType == 'prerelease' }}
-        run: bash scripts/publish-packages.sh alpha
+  publish:
+    name: Publish tarballs
+    runs-on: ubuntu-24.04
+    needs: prepare
+    environment: npm-release
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
+        with:
+          persist-credentials: false
+          sparse-checkout: scripts/publish-packages.sh
+          sparse-checkout-cone-mode: false
+
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: 24.x
+          # Omit registry-url so npm uses trusted publishing.
+
+      - run: npm install --global --ignore-scripts npm@12.2.3
+
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          name: release-packages
+          path: ${{ runner.temp }}/packages
+
+      - name: Publish
         env:
-          NPM_CONFIG_PROVENANCE: 'true'
+          DIST_TAG: ${{ inputs.releaseType == 'prerelease' && 'alpha' || 'latest' }}
+        run: bash scripts/publish-packages.sh "$RUNNER_TEMP/packages" "$DIST_TAG"
