@@ -7,17 +7,19 @@ settings:
 overrides:
   cssom: https://registry.npmjs.org/rrweb-cssom/-/rrweb-cssom-0.6.0.tgz
   "@types/dom-webcodecs": 0.1.5
-  cross-spawn@7: 7.1.1
-  js-yaml@3: 3.15.2
-  js-yaml@4: 4.3.2
+  axios@1: 1.22.0
+  cross-spawn@7: 7.1.2
+  js-yaml@3: 3.15.3
+  js-yaml@4: 4.3.3
   lerna>@nx/devkit: 22.7.10
   lerna>nx: 22.7.10
+  http-cache-semantics@4: 4.3.0
   lerna>tar: 7.5.24
   node-forge@1: 1.4.4
   rollup@4: 4.59.0
   typescript: 5.4.5
-  ws@7: 7.5.14
-  ws@8: 8.23.0
+  ws@7: 7.5.16
+  ws@8: 8.23.4
 
 importers:
   .:
@@ -750,7 +752,6 @@ importers:
         version: 0.10.0
 
 packages:
-
   "@babel/code-frame@7.24.7":
     resolution:
       {
@@ -4713,10 +4714,10 @@ packages:
         integrity: sha512-P4w9o2dqARji6P7MHprklbfiArZAWvo07yW7qs3pdljb3BWr12FIB7W+p0zJiuiVsUpRO0iZn1kFFcpPegg0tQ==,
       }
 
-  axios@1.18.1:
+  axios@1.22.0:
     resolution:
       {
-        integrity: sha512-3nTvFlvpn9Zu/RkHUqtc7/+al4UpRW5az71ap5zccp6e8RAYEzhMTecX8Dz1wWDYrPpUoB1HAQEGEAEvUr7S9g==,
+        integrity: sha512-lVasoE0YvI6ep7jo1dAsukB7lV6VO7uqQZv03ylIc4g7Y2Vamnl0Fim+EBPgp24gUPgqbDXRAMvynAW4KK119g==,
       }
 
   axobject-query@4.1.0:
@@ -5690,10 +5691,10 @@ packages:
     engines: { node: ">=10.14", npm: ">=6", yarn: ">=1" }
     hasBin: true
 
-  cross-spawn@7.1.1:
+  cross-spawn@7.1.2:
     resolution:
       {
-        integrity: sha512-5C1f5EJPk6MZcJQRmWrfv8T5Vo+9H/OIZTOJdrTAZlmQDeMdmZxMQD6IHJMkvmF253SajbDvJ8UHJy3xjj9tyA==,
+        integrity: sha512-8BPK2r+sKWC8sDinRwLwrFMq2lXTBBwzYYEB9LiCznfMurOi4FOvQflq3XOLGG+HPdMSVpe+k/s96+AtDEOgPg==,
       }
     engines: { node: ">= 8" }
 
@@ -6795,6 +6796,18 @@ packages:
       debug:
         optional: true
 
+  follow-redirects@1.16.3:
+    resolution:
+      {
+        integrity: sha512-toOSoqN6d51Wjf1aOFJYcoVv1aND9rj/CwjLU0Vz40oDuSpWDayCeKe4JpL5NL0WdFvoOOCI3BRo69HahjbR1A==,
+      }
+    engines: { node: ">=4.0" }
+    peerDependencies:
+      debug: "*"
+    peerDependenciesMeta:
+      debug:
+        optional: true
+
   foreground-child@3.3.1:
     resolution:
       {
@@ -7331,10 +7344,10 @@ packages:
         integrity: sha512-GYdjWKDkbRLkZ5geuHs5NY1puJ+PXwP7+fHPRz06Eirsb9ugf6d8kkXav6ADhcODhFFPMIXyxkxSuMf3D6NCFA==,
       }
 
-  http-cache-semantics@4.1.1:
+  http-cache-semantics@4.3.0:
     resolution:
       {
-        integrity: sha512-er295DKPVsV82j5kw1Gjt+ADA/XYHsajl82cGNQG2eyoPkvgUhX+nDIyelzhIWbbsXP39EHcI6l5tYs2FYqYXQ==,
+        integrity: sha512-M5t5LlJpS1UHMjvwRQVdFHvPISGeLAxNcrWuJkeGh0KxsqCHZ1O3NXZU/8x7cD0BDcGW8kapxMKTvwlqrNkHkA==,
       }
 
   http-errors@2.0.0:
@@ -8197,17 +8210,17 @@ packages:
         integrity: sha512-RdJUflcE3cUzKiMqQgsCu06FPu9UdIJO0beYbPhHN4k6apgJtifcoCtT9bcxOpYBtpD2kCM6Sbzg4CausW/PKQ==,
       }
 
-  js-yaml@3.15.2:
+  js-yaml@3.15.3:
     resolution:
       {
-        integrity: sha512-6EuL879VkRA+1Cz578mKMiKvjPNEuk6+r1JaFzoSWejZmtf7xWbIyw1e3KkxlkzTIt9Taw6JBhEppG7utc1P+w==,
+        integrity: sha512-QsPdBRWuIiRWy9ig+QjZEKaDTc89F1q8fvfiT2ZKPEm0iZbIxsL3zeivFQY0qyGNIartbFz2UEm8RGgMU5mVBQ==,
       }
     hasBin: true
 
-  js-yaml@4.3.2:
+  js-yaml@4.3.3:
     resolution:
       {
-        integrity: sha512-SFNOvSJ+Dgf/9An904Yx+CgSlIPCkIpao4qo51lpee25TIRejdH3rhR4EZMGoNx3/TP3O+wzWuiTFl4sqbltzA==,
+        integrity: sha512-Ba8qCsNXxvfnGJyExbqwstn5IFwq8XC2HkzWmJasttDy0B+wDPhZ6CfwcSpSUcgjChic8VBPQG0yumFhofT0rQ==,
       }
     hasBin: true
 
@@ -12444,10 +12457,10 @@ packages:
       }
     engines: { node: ^18.17.0 || >=20.5.0 }
 
-  ws@7.5.14:
+  ws@7.5.16:
     resolution:
       {
-        integrity: sha512-u9Oi2nQ8SZnTUAf6spLLKF5TyqoG3Nbbrd4ai6Sjo4P24bycDewhQqtNMIg4bFpnpH/TD4qk4IuAVhT0HIIqug==,
+        integrity: sha512-8CbXTtQSYrAg8TnuSFQ6ZDRN/hNd5hgzFIaB5M+qintUkMQdDJZ0tfKFUP7J4ZMpv4QKhSohzr+DJvxOJx75PQ==,
       }
     engines: { node: ">=8.3.0" }
     peerDependencies:
@@ -12459,10 +12472,10 @@ packages:
       utf-8-validate:
         optional: true
 
-  ws@8.23.0:
+  ws@8.23.4:
     resolution:
       {
-        integrity: sha512-wCkmX8QMOrKjgO8HW2WyDbTSGeqkocxgDzS9iR79rEAexty6/2qzilx3Ag8Tqf9ykop3irLKle0MtVn5qjVnoQ==,
+        integrity: sha512-fCvBW950sCPQdxt9hnxMvBNfEuoVX+yoX47AfFV1lrNkH2UVa51ek9M44MbNYqJ8yL6akB3JNdzSYGjeDv3DMw==,
       }
     engines: { node: ">=10.0.0" }
     peerDependencies:
@@ -12652,7 +12665,6 @@ packages:
       }
 
 snapshots:
-
   "@babel/code-frame@7.24.7":
     dependencies:
       "@babel/highlight": 7.24.7
@@ -12886,7 +12898,7 @@ snapshots:
       "@babel/helper-split-export-declaration": 7.24.7
       "@babel/parser": 7.24.7
       "@babel/types": 7.24.7
-      debug: 4.3.5
+      debug: 4.3.5(supports-color@7.2.0)
       globals: 11.12.0
     transitivePeerDependencies:
       - supports-color
@@ -13859,7 +13871,7 @@ snapshots:
       globals: 13.24.0
       ignore: 5.3.2
       import-fresh: 3.3.1
-      js-yaml: 4.3.2
+      js-yaml: 4.3.3
       minimatch: 3.1.2
       strip-json-comments: 3.1.1
     transitivePeerDependencies:
@@ -14035,7 +14047,7 @@ snapshots:
       camelcase: 5.3.1
       find-up: 4.1.0
       get-package-type: 0.1.0
-      js-yaml: 3.15.2
+      js-yaml: 3.15.3
       resolve-from: 5.0.0
 
   "@istanbuljs/schema@0.1.3": {}
@@ -15528,12 +15540,11 @@ snapshots:
       stubborn-fs: 2.0.0
       when-exit: 2.1.5
 
-  axios@1.18.1(debug@4.4.3(supports-color@7.2.0))(supports-color@7.2.0):
+  axios@1.22.0(debug@4.4.3(supports-color@7.2.0))(supports-color@7.2.0):
     dependencies:
-      follow-redirects: 1.16.0(debug@4.4.3(supports-color@7.2.0))
+      follow-redirects: 1.16.3(debug@4.4.3(supports-color@7.2.0))
       form-data: 4.0.6
       https-proxy-agent: 5.0.1(supports-color@7.2.0)
-      proxy-from-env: 2.1.0
     transitivePeerDependencies:
       - debug
       - supports-color
@@ -16119,7 +16130,7 @@ snapshots:
     dependencies:
       env-paths: 2.2.1
       import-fresh: 3.3.1
-      js-yaml: 4.3.2
+      js-yaml: 4.3.3
       parse-json: 5.2.0
     optionalDependencies:
       typescript: 5.4.5
@@ -16128,9 +16139,9 @@ snapshots:
 
   cross-env@7.0.3:
     dependencies:
-      cross-spawn: 7.1.1
+      cross-spawn: 7.1.2
 
-  cross-spawn@7.1.1:
+  cross-spawn@7.1.2:
     dependencies:
       path-key: 3.1.1
       shebang-command: 2.0.0
@@ -16188,10 +16199,6 @@ snapshots:
   debug@2.6.9:
     dependencies:
       ms: 2.0.0
-
-  debug@4.3.5:
-    dependencies:
-      ms: 2.1.2
 
   debug@4.3.5(supports-color@7.2.0):
     dependencies:
@@ -16522,7 +16529,7 @@ snapshots:
       "@ungap/structured-clone": 1.2.0
       ajv: 6.12.6
       chalk: 4.1.2
-      cross-spawn: 7.1.1
+      cross-spawn: 7.1.2
       debug: 4.3.5(supports-color@7.2.0)
       doctrine: 3.0.0
       escape-string-regexp: 4.0.0
@@ -16541,7 +16548,7 @@ snapshots:
       imurmurhash: 0.1.4
       is-glob: 4.0.3
       is-path-inside: 3.0.3
-      js-yaml: 4.3.2
+      js-yaml: 4.3.3
       json-stable-stringify-without-jsonify: 1.0.1
       levn: 0.4.1
       lodash.merge: 4.6.2
@@ -16565,7 +16572,7 @@ snapshots:
       "@ungap/structured-clone": 1.4.0
       ajv: 6.15.0
       chalk: 4.1.2
-      cross-spawn: 7.1.1
+      cross-spawn: 7.1.2
       debug: 4.4.3(supports-color@7.2.0)
       doctrine: 3.0.0
       escape-string-regexp: 4.0.0
@@ -16584,7 +16591,7 @@ snapshots:
       imurmurhash: 0.1.4
       is-glob: 4.0.3
       is-path-inside: 3.0.3
-      js-yaml: 4.3.2
+      js-yaml: 4.3.3
       json-stable-stringify-without-jsonify: 1.0.1
       levn: 0.4.1
       lodash.merge: 4.6.2
@@ -16652,7 +16659,7 @@ snapshots:
 
   execa@5.0.0:
     dependencies:
-      cross-spawn: 7.1.1
+      cross-spawn: 7.1.2
       get-stream: 6.0.1
       human-signals: 2.1.0
       is-stream: 2.0.1
@@ -16664,7 +16671,7 @@ snapshots:
 
   execa@5.1.1:
     dependencies:
-      cross-spawn: 7.1.1
+      cross-spawn: 7.1.2
       get-stream: 6.0.1
       human-signals: 2.1.0
       is-stream: 2.0.1
@@ -16871,9 +16878,13 @@ snapshots:
     optionalDependencies:
       debug: 4.4.3(supports-color@7.2.0)
 
+  follow-redirects@1.16.3(debug@4.4.3(supports-color@7.2.0)):
+    optionalDependencies:
+      debug: 4.4.3(supports-color@7.2.0)
+
   foreground-child@3.3.1:
     dependencies:
-      cross-spawn: 7.1.1
+      cross-spawn: 7.1.2
       signal-exit: 4.1.0
 
   form-data@3.0.1:
@@ -17185,7 +17196,7 @@ snapshots:
       domutils: 3.1.0
       entities: 4.5.0
 
-  http-cache-semantics@4.1.1: {}
+  http-cache-semantics@4.3.0: {}
 
   http-errors@2.0.0:
     dependencies:
@@ -17981,12 +17992,12 @@ snapshots:
 
   js-tokens@4.0.0: {}
 
-  js-yaml@3.15.2:
+  js-yaml@3.15.3:
     dependencies:
       argparse: 1.0.10
       esprima: 4.0.1
 
-  js-yaml@4.3.2:
+  js-yaml@4.3.3:
     dependencies:
       argparse: 2.0.1
 
@@ -18021,7 +18032,7 @@ snapshots:
       whatwg-encoding: 1.0.5
       whatwg-mimetype: 2.3.0
       whatwg-url: 8.7.0
-      ws: 7.5.14
+      ws: 7.5.16
       xml-name-validator: 3.0.0
     transitivePeerDependencies:
       - bufferutil
@@ -18141,7 +18152,7 @@ snapshots:
       inquirer: 12.9.6(@types/node@20.14.2)
       is-ci: 3.0.1
       jest-diff: 30.5.2
-      js-yaml: 4.3.2
+      js-yaml: 4.3.3
       libnpmaccess: 10.0.3
       libnpmpublish: 11.1.2
       load-json-file: 6.2.0
@@ -18324,7 +18335,7 @@ snapshots:
     dependencies:
       "@npmcli/agent": 4.0.2
       cacache: 20.0.4
-      http-cache-semantics: 4.1.1
+      http-cache-semantics: 4.3.0
       minipass: 7.1.3
       minipass-fetch: 4.0.1
       minipass-flush: 1.0.7
@@ -18342,7 +18353,7 @@ snapshots:
       "@npmcli/agent": 4.0.2
       "@npmcli/redact": 4.0.0
       cacache: 20.0.4
-      http-cache-semantics: 4.1.1
+      http-cache-semantics: 4.3.0
       minipass: 7.1.3
       minipass-fetch: 5.0.2
       minipass-flush: 1.0.7
@@ -18929,7 +18940,7 @@ snapshots:
       ansi-styles: 4.3.0
       argparse: 2.0.1
       asynckit: 0.4.0
-      axios: 1.18.1(debug@4.4.3(supports-color@7.2.0))(supports-color@7.2.0)
+      axios: 1.22.0(debug@4.4.3(supports-color@7.2.0))(supports-color@7.2.0)
       balanced-match: 4.0.3
       base64-js: 1.5.1
       bl: 4.1.0
@@ -19519,7 +19530,7 @@ snapshots:
       devtools-protocol: 0.0.1608973
       typed-query-selector: 2.12.4
       webdriver-bidi-protocol: 0.4.1
-      ws: 8.23.0
+      ws: 8.23.4
     transitivePeerDependencies:
       - bare-abort-controller
       - bare-buffer
@@ -20849,9 +20860,9 @@ snapshots:
       imurmurhash: 0.1.4
       signal-exit: 4.1.0
 
-  ws@7.5.14: {}
+  ws@7.5.16: {}
 
-  ws@8.23.0: {}
+  ws@8.23.4: {}
 
   xdg-basedir@5.1.0: {}
 
